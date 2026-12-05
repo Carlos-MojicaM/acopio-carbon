@@ -17,7 +17,7 @@ const fCOP=v=>'$ '+Math.round(v).toLocaleString('es-CO');
 const f1=v=>v==null?'–':Number(v).toLocaleString('es-CO',{maximumFractionDigits:2});
 const rnd=Math.random,pick=a=>a[Math.floor(rnd()*a.length)];
 function toast(t){document.querySelectorAll('.toast').forEach(x=>x.remove());const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),3200)}
-function modal(html){$('#mbox').innerHTML=html;$('#modal').classList.add('on')}
+function modal(html,full){$('#mbox').innerHTML=html;$('#mbox').classList.toggle('full',!!full);$('#mbox').scrollTop=0;$('#modal').classList.add('on')}
 function cerrar(){$('#modal').classList.remove('on')}
 $('#modal').addEventListener('click',e=>{if(e.target.id==='modal'||e.target.dataset.close!==undefined)cerrar()});
 function qrSvg(text){try{const q=qrcode(0,'M');q.addData(text);q.make();return q.createSvgTag({cellSize:4,margin:2})}catch(e){return '<div class="mut">QR: '+esc(text)+'</div>'}}
@@ -104,53 +104,108 @@ function alertas(vs){
   });
   return a;
 }
-function vInicio(){
-  const t=hoy(),vs=DB.viajes.filter(enRango),done=vs.filter(v=>v.ps!=null),tons=done.reduce((s,v)=>s+neto(v),0);
-  const ayer=DB.viajes.filter(v=>v.fecha===addDays(t,-1)&&v.ps!=null).reduce((s,v)=>s+neto(v),0);
+/* ============ Gerente: reporte completo, conciliado y ampliable ============ */
+let LIQG=[];
+const tipoDe=v=>v.lab?v.lab.tipoReal:v.tipoDecl;
+const sumT=vs=>vs.reduce((s,v)=>s+neto(v),0),sumVal=vs=>vs.reduce((s,v)=>s+valor(v).neto,0);
+function datosGerente(){
+  const t=hoy(),vs=DB.viajes.filter(enRango),done=vs.filter(v=>v.ps!=null);
+  const pag=new Set(LIQG.filter(l=>l.estado==='pagada').map(l=>l.id));
+  const etapas=[
+    {k:'entrada',n:'Entraron a báscula',vs:vs,falta:[]},
+    {k:'salida',n:'Con pesaje de salida',vs:done,falta:vs.filter(v=>v.ps==null),fl:'sin pesaje de salida'},
+    {k:'lab',n:'Con análisis de laboratorio',vs:vs.filter(v=>v.lab),falta:vs.filter(v=>!v.lab),fl:'sin análisis'},
+    {k:'pila',n:'Descargados en pila',vs:vs.filter(v=>v.pila),falta:vs.filter(v=>!v.pila),fl:'sin pila'},
+    {k:'liq',n:'Liquidados',vs:vs.filter(v=>v.liq),falta:done.filter(v=>v.lab&&!v.liq),fl:'por liquidar'},
+    {k:'pag',n:'Pagados',vs:vs.filter(v=>v.liq&&pag.has(v.liq)),falta:vs.filter(v=>v.liq&&!pag.has(v.liq)),fl:'liquidados sin pagar'}];
+  return{t,vs,done,etapas};
+}
+async function vInicio(){
+  if(['admin','gerente','contabilidad'].includes(rolAc()))try{LIQG=await q(sb.from('liquidaciones').select('id,estado,valor_neto').eq('acopio_id',ACID()))}catch(e){LIQG=[]}
+  if(vistaActual()!=='inicio')return;
+  const{t,vs,done,etapas}=datosGerente(),tons=sumT(done);
+  const ayer=sumT(DB.viajes.filter(v=>v.fecha===addDays(t,-1)&&v.ps!=null));
   const dias=rango==='hoy'?1:new Set(vs.map(v=>v.fecha)).size||1,meta=DB.meta*dias;
-  const pend=vs.filter(v=>estado(v)[1]==='c-warn').length,rech=vs.filter(v=>v.lab&&v.lab.sem==='R').length;
+  const pend=vs.filter(v=>estado(v)[1]==='c-warn'),rech=vs.filter(v=>v.lab&&v.lab.sem==='R'),val=sumVal(done);
   const porTipo={},porOrigen={},porProv={};
-  done.forEach(v=>{const tp=T(v.lab?v.lab.tipoReal:v.tipoDecl).nombre,m=M(v.mina),pn=P(v.prov).nombre;porTipo[tp]=(porTipo[tp]||0)+neto(v);porOrigen[m.municipio]=(porOrigen[m.municipio]||0)+neto(v);porProv[pn]=(porProv[pn]||0)+neto(v)});
+  done.forEach(v=>{const tp=T(tipoDe(v)).nombre,m=M(v.mina),pn=P(v.prov).nombre;porTipo[tp]=(porTipo[tp]||0)+neto(v);porOrigen[m.municipio]=(porOrigen[m.municipio]||0)+neto(v);porProv[pn]=(porProv[pn]||0)+neto(v)});
   const qq={};done.filter(v=>v.lab).forEach(v=>{const k=v.lab.tipoReal;qq[k]=qq[k]||{w:0,hum:0,cen:0,mv:0,az:0,fsi:0};const w=neto(v);qq[k].w+=w;['hum','cen','mv','az','fsi'].forEach(x=>qq[k][x]+=v.lab[x]*w)});
-  const cell=(val,lim,mayor)=>{const bad=mayor?val>lim:val<lim;return'<td class="num" style="color:'+(bad?'var(--bad)':'inherit')+';font-weight:'+(bad?700:400)+'">'+f1(val)+'</td>'};
-  const qRows=DB.tipos.filter(tp=>qq[tp.id]).map(tp=>{const o=qq[tp.id],s=tp.spec,a=x=>o[x]/o.w;return'<tr><td>'+esc(tp.nombre)+'</td><td class="num">'+fT(o.w)+'</td>'+cell(a('hum'),s.hum,1)+cell(a('cen'),s.cen,1)+'<td class="num">'+f1(a('mv'))+'</td>'+cell(a('az'),s.az,1)+(s.fsi?cell(a('fsi'),s.fsi,0):'<td class="num">'+f1(a('fsi'))+'</td>')+'</tr>'}).join('');
+  const cell=(x,lim,mayor)=>{const bad=mayor?x>lim:x<lim;return'<td class="num" style="color:'+(bad?'var(--bad)':'inherit')+';font-weight:'+(bad?700:400)+'">'+f1(x)+'</td>'};
+  const qRows=DB.tipos.filter(tp=>qq[tp.id]).map(tp=>{const o=qq[tp.id],s=tp.spec,a=x=>o[x]/o.w;return'<tr><td>'+esc(tp.id)+'</td><td class="num">'+fT(o.w)+'</td>'+cell(a('hum'),s.hum,1)+cell(a('cen'),s.cen,1)+'<td class="num">'+f1(a('mv'))+'</td>'+cell(a('az'),s.az,1)+(s.fsi?cell(a('fsi'),s.fsi,0):'<td class="num">'+f1(a('fsi'))+'</td>')+'</tr>'}).join('');
   const hrs=Array(13).fill(0);if(rango==='hoy')done.forEach(v=>{const h=+v.hora.slice(0,2);if(h>=6&&h<=18)hrs[h-6]+=neto(v)});const hmx=Math.max(...hrs,1);
-  const stock=DB.pilas.map(p=>({p,t:DB.viajes.filter(v=>v.pila===p.id&&v.ps!=null).reduce((s,v)=>s+neto(v),0)}));
-  const al=alertas(vs),lista=vs.slice().reverse().slice(0,40);
+  const stock=DB.pilas.map(p=>({p,t:sumT(DB.viajes.filter(v=>v.pila===p.id&&v.ps!=null))}));
+  const al=alertas(vs),N=vs.length||1;
+  const amp=(k,titulo,cuerpo,extra='')=>`<section class="card amp" data-amp="${k}" tabindex="0" role="button" aria-label="Ampliar ${esc(titulo)}" ${extra}><div class="amp-h"><h3>${esc(titulo)}</h3><span class="amp-i" aria-hidden="true">${svgAmp}</span></div>${cuerpo}</section>`;
   $('#view').innerHTML=`
   <div class="row" style="justify-content:space-between;margin-bottom:12px">
     <div><h1 style="font-size:clamp(26px,4vw,36px)">${rango==='hoy'?'Hoy se han recibido '+fT(tons):'Recibido en '+(rango==='7'?'7':'30')+' días: '+fT(tons)}</h1>
-    <div class="mut">${new Date().toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long',year:'numeric'})} · se actualiza solo</div></div>
+    <div class="mut">${new Date().toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'})}. Toca cualquier ficha para ver el detalle.</div></div>
     <div class="row"><div class="seg" role="group" aria-label="Periodo">${[['hoy','Hoy'],['7','7 días'],['30','30 días']].map(([k,l])=>`<button data-r="${k}" class="${rango===k?'on':''}">${l}</button>`).join('')}</div>
     <button class="pri" id="btnWa">Resumen WhatsApp</button></div>
   </div>
   ${!DB.proveedores.length?`<div class="card"><h3>La base de datos está vacía</h3><p class="mut">Registra proveedores, minas y vehículos en <a href="#maestros">Fichas</a>, o carga los datos de prueba desde allí.</p></div>`:''}
   <div class="kpis">
-    <div class="kpi hero"><div class="l">Toneladas netas</div><div class="v">${(tons/1000).toLocaleString('es-CO',{maximumFractionDigits:1})}</div>
-      <div class="meter"><i style="width:${Math.min(100,tons/1000/meta*100).toFixed(1)}%"></i></div><div class="d">${Math.round(tons/1000/meta*100)} % de ${meta.toLocaleString('es-CO')} t</div></div>
-    <div class="kpi"><div class="l">Viajes</div><div class="v">${vs.length}</div><div class="d mut">${done.length} con peso neto</div></div>
-    <div class="kpi"><div class="l">En proceso</div><div class="v" style="color:${pend?'#a87400':'inherit'}">${pend}</div><div class="d mut">salida, laboratorio o pila</div></div>
-    <div class="kpi"><div class="l">Rechazados</div><div class="v" style="color:${rech?'var(--bad)':'inherit'}">${rech}</div><div class="d mut">por calidad</div></div>
+    <button class="kpi hero amp" data-amp="viajes:recibidos"><div class="l">Toneladas netas</div><div class="v">${(tons/1000).toLocaleString('es-CO',{maximumFractionDigits:1})}</div>
+      <div class="meter"><i style="width:${Math.min(100,tons/1000/meta*100).toFixed(1)}%"></i></div><div class="d">${Math.round(tons/1000/meta*100)} % de ${meta.toLocaleString('es-CO')} t</div></button>
+    <button class="kpi amp" data-amp="viajes:todos"><div class="l">Viajes</div><div class="v">${vs.length}</div><div class="d mut">${done.length} con peso neto</div></button>
+    <button class="kpi amp" data-amp="viajes:proceso"><div class="l">En proceso</div><div class="v" style="color:${pend.length?'#a87400':'inherit'}">${pend.length}</div><div class="d mut">salida, laboratorio o pila</div></button>
+    <button class="kpi amp" data-amp="viajes:rechazados"><div class="l">Rechazados</div><div class="v" style="color:${rech.length?'var(--bad)':'inherit'}">${rech.length}</div><div class="d mut">${fT(sumT(rech))}</div></button>
+    <button class="kpi amp" data-amp="proveedores"><div class="l">Valor de compra</div><div class="v" style="font-size:clamp(20px,3.6vw,28px)">${fCOP(val)}</div><div class="d mut">${tons?fCOP(val/(tons/1000))+' por t':'—'}</div></button>
     ${rango==='hoy'?`<div class="kpi"><div class="l">Frente a ayer</div><div class="v">${ayer?((tons-ayer)/ayer*100>=0?'+':'')+Math.round((tons-ayer)/ayer*100)+' %':'–'}</div><div class="d mut">ayer ${fT(ayer)}</div></div>`:''}
   </div>
+  ${amp('conciliacion','Conciliación del periodo',`<div class="conc">${etapas.map(e=>`<div class="conc-r" data-amp="etapa:${e.k}"><span>${esc(e.n)}</span><span class="t"><i style="width:${(e.vs.length/N*100).toFixed(1)}%"></i></span><span class="num">${e.vs.length} · ${fT(sumT(e.vs))}</span>${e.falta.length?`<span class="chip c-warn">${e.falta.length} ${esc(e.fl)}</span>`:(e.k==='entrada'||!e.vs.length?'':'<span class="chip c-ok">Completo</span>')}</div>`).join('')}</div>
+   <p class="demo">Cada viaje debe pasar por todas las etapas. Las diferencias son los viajes que faltan; toca una fila para verlos.</p>`)}
   <div class="grid">
-    <div class="card"><h3>Por tipo de carbón</h3>${barras(porTipo)}<div class="demo">Tipo según laboratorio; si aún no hay análisis, el declarado.</div></div>
-    <div class="card"><h3>Por origen (municipio)</h3>${barras(porOrigen)}</div>
-    <div class="card"><h3>Por proveedor</h3>${barras(porProv)}</div>
-    <div class="card"><h3>Alertas (${al.length})</h3>${al.length?al.slice(0,12).map(([c,tx,id])=>`<div class="alert"${id?` data-v="${esc(id)}" style="cursor:pointer"`:''}><span class="dot" style="background:var(--${c})"></span><span>${esc(tx)}</span></div>`).join(''):'<p class="mut">Sin alertas.</p>'}</div>
+    ${amp('tipo','Por tipo de carbón',barras(porTipo)+'<div class="demo">Tipo según laboratorio; si aún no hay análisis, el declarado.</div>')}
+    ${amp('origen','Por origen',barras(porOrigen))}
+    ${amp('proveedores','Por proveedor',barras(porProv))}
+    ${amp('alertas','Alertas ('+al.length+')',al.length?al.slice(0,6).map(([c,tx])=>`<div class="alert"><span class="dot" style="background:var(--${c})"></span><span>${esc(tx)}</span></div>`).join('')+(al.length>6?`<p class="mut">y ${al.length-6} más…</p>`:''):'<p class="mut">Sin alertas.</p>')}
   </div>
-  <div class="card"><h3>Calidad promedio ponderada por tipo</h3><div class="scroll"><table><thead><tr><th>Tipo</th><th class="num">Toneladas</th><th class="num">Humedad %</th><th class="num">Cenizas %</th><th class="num">Volátiles %</th><th class="num">Azufre %</th><th class="num">FSI</th></tr></thead><tbody>${qRows||'<tr><td colspan="7" class="mut">Sin análisis.</td></tr>'}</tbody></table></div><div class="demo">En rojo, los valores fuera de la especificación de compra.</div></div>
+  ${amp('calidad','Calidad promedio ponderada',`<div class="scroll"><table><thead><tr><th>Tipo</th><th class="num">t</th><th class="num">Hum. %</th><th class="num">Cen. %</th><th class="num">Vol. %</th><th class="num">Az. %</th><th class="num">FSI</th></tr></thead><tbody>${qRows||'<tr><td colspan="7" class="mut">Sin análisis.</td></tr>'}</tbody></table></div><div class="demo">En rojo, fuera de la especificación de compra.</div>`)}
   <div class="grid">
-    ${rango==='hoy'?`<div class="card"><h3>Toneladas por hora de llegada</h3><div class="hours">${hrs.map((v,i)=>`<div title="${fT(v)}"><i style="height:${(v/hmx*90).toFixed(0)}%"></i>${i+6}</div>`).join('')}</div></div>`:''}
-    <div class="card"><h3>Inventario en patio (últimos 30 días)</h3>${stock.map(({p,t})=>`<div class="bars"><div class="b"><span>${esc(p.nombre)}</span><span class="t"><i style="width:${Math.min(100,t/1000/p.cap*100).toFixed(1)}%;background:${t/1000/p.cap>.9?'var(--bad)':'var(--strong)'}"></i></span><span class="num">${fT(t)}</span></div></div>`).join('')}</div>
+    ${rango==='hoy'?amp('horas','Toneladas por hora de llegada',`<div class="hours">${hrs.map((v,i)=>`<div title="${fT(v)}"><i style="height:${(v/hmx*90).toFixed(0)}%"></i>${i+6}</div>`).join('')}</div>`):''}
+    ${amp('pilas','Inventario en patio',stock.map(({p,t})=>`<div class="bars"><div class="b"><span>${esc(p.nombre)}</span><span class="t"><i style="width:${Math.min(100,t/1000/p.cap*100).toFixed(1)}%;background:${t/1000/p.cap>.9?'var(--bad)':'var(--strong)'}"></i></span><span class="num">${fT(t)}</span></div></div>`).join('')+'<div class="demo">Viajes de los últimos 30 días; se descontará lo que entre a hornos.</div>')}
   </div>
-  <div class="card"><h3>Viajes ${rango==='hoy'?'de hoy':'del periodo'} (${vs.length})</h3><div class="scroll"><table class="stack"><thead><tr><th>Viaje</th><th>Hora</th><th>Placa</th><th>Proveedor</th><th>Tipo</th><th class="num">Neto</th><th>Calidad</th><th>Estado</th></tr></thead><tbody>
-  ${lista.map(v=>{const e=estado(v);return`<tr class="click" data-v="${esc(v.id)}"><td>${esc(v.id)}</td><td>${rango==='hoy'?esc(v.hora):esc(v.fecha.slice(5))+' '+esc(v.hora)}</td><td>${esc(v.placa)}</td><td>${esc(P(v.prov).nombre)}</td><td>${esc(v.tipoDecl)}</td><td class="num">${v.ps!=null?fT(neto(v)):'–'}</td><td>${semChip(v.lab)}</td><td><span class="chip ${e[1]}">${e[0]}</span></td></tr>`}).join('')||'<tr><td colspan="8" class="mut">Aún no hay viajes.</td></tr>'}
-  </tbody></table></div>${vs.length>40?'<div class="demo">Se muestran los 40 más recientes.</div>':''}</div>`;
+  ${amp('viajes:todos','Viajes ('+vs.length+')',vs.length?vs.slice().reverse().slice(0,5).map(v=>{const e=estado(v);return`<div class="vrow"><b>${esc(v.placa)}</b><span class="mut">${esc(v.hora)} · ${esc(P(v.prov).nombre)}</span><span class="num">${v.ps!=null?fT(neto(v)):'–'}</span><span class="chip ${e[1]}">${e[0]}</span></div>`}).join('')+(vs.length>5?`<p class="mut">Ver los ${vs.length} viajes…</p>`:''):'<p class="mut">Aún no hay viajes.</p>')}`;
 }
+const svgAmp='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>';
+function hoja(titulo,html){modal(`<div class="hoja-h"><button data-close class="volver" aria-label="Volver">‹ Volver</button><h2>${esc(titulo)}</h2></div><div class="hoja-c">${html}</div>`,true)}
+function listaViajes(titulo,vs,nota=''){
+  const tot=sumT(vs.filter(v=>v.ps!=null));
+  hoja(titulo,`<div class="kpis" style="margin-bottom:10px"><div class="kpi"><div class="l">Viajes</div><div class="v">${vs.length}</div></div><div class="kpi"><div class="l">Toneladas</div><div class="v" style="font-size:24px">${fT(tot)}</div></div><div class="kpi"><div class="l">Valor</div><div class="v" style="font-size:20px">${fCOP(sumVal(vs))}</div></div></div>
+  ${nota?`<p class="mut">${esc(nota)}</p>`:''}
+  <div class="lista">${vs.slice().reverse().map(v=>{const e=estado(v);return`<button class="vrow click" data-v="${esc(v.id)}"><b>${esc(v.placa)}</b><span class="mut">${esc(v.fecha.slice(5))} ${esc(v.hora)} · ${esc(P(v.prov).nombre)} · ${esc(tipoDe(v))}</span><span class="num">${v.ps!=null?fT(neto(v)):'–'}</span><span>${semChip(v.lab)} <span class="chip ${e[1]}">${e[0]}</span></span></button>`}).join('')||'<p class="mut">No hay viajes.</p>'}</div>`);
+}
+function tablaGrupo(titulo,grupos,col){
+  hoja(titulo,`<div class="lista">${grupos.map(g=>{const d=g.vs.filter(v=>v.ps!=null),r=g.vs.filter(v=>v.lab&&v.lab.sem==='R').length,a=g.vs.filter(v=>v.lab&&v.lab.sem==='A').length,l=g.vs.filter(v=>v.lab).length;
+    return`<button class="grow click" data-ampg="${esc(g.k)}"><span class="g1"><b>${esc(g.n)}</b><span class="mut">${esc(g.sub||'')}</span></span><span class="g2"><span>${g.vs.length} viajes</span><span>${fT(sumT(d))}</span><span>${fCOP(sumVal(d))}</span></span>
+     <span class="g3">${l?`<span class="chip c-ok">${Math.round((l-a-r)/l*100)} % cumple</span>`:''}${a?`<span class="chip c-warn">${a} castigo</span>`:''}${r?`<span class="chip c-bad">${r} rechazo</span>`:''}</span></button>`}).join('')||'<p class="mut">Sin datos en este periodo.</p>'}</div>`);
+  GRUPOS=grupos;
+}
+let GRUPOS=[];
+function agrupar(vs,clave,nombre,sub){const m={};vs.forEach(v=>{const k=clave(v);(m[k]=m[k]||{k,n:nombre(v),sub:sub?sub(v):'',vs:[]}).vs.push(v)});return Object.values(m).sort((a,b)=>sumT(b.vs)-sumT(a.vs))}
+function ampliar(k){
+  const{vs,done,etapas}=datosGerente(),per=rango==='hoy'?'hoy':'últimos '+rango+' días';
+  if(k.startsWith('etapa:')){const e=etapas.find(x=>'etapa:'+x.k===k);return e.k==='entrada'?listaViajes('Entraron a báscula ('+per+')',e.vs):listaViajes(e.n+': faltan '+e.falta.length,e.falta,'Viajes '+e.fl+' en el periodo.')}
+  if(k==='viajes:todos')return listaViajes('Viajes ('+per+')',vs);
+  if(k==='viajes:recibidos')return listaViajes('Recibido con peso neto ('+per+')',done);
+  if(k==='viajes:proceso')return listaViajes('Viajes en proceso',vs.filter(v=>estado(v)[1]==='c-warn'),'Les falta salida, laboratorio o pila.');
+  if(k==='viajes:rechazados')return listaViajes('Rechazados por calidad',vs.filter(v=>v.lab&&v.lab.sem==='R'),'Se pagan en $0.');
+  if(k==='tipo')return tablaGrupo('Por tipo de carbón ('+per+')',agrupar(vs,tipoDe,v=>T(tipoDe(v)).nombre,v=>'precio actual '+fCOP(T(tipoDe(v)).precio)+'/t'));
+  if(k==='origen')return tablaGrupo('Por origen ('+per+')',agrupar(vs,v=>v.mina,v=>M(v.mina).nombre,v=>M(v.mina).municipio+' · título '+M(v.mina).titulo));
+  if(k==='proveedores')return tablaGrupo('Por proveedor ('+per+')',agrupar(vs,v=>v.prov,v=>P(v.prov).nombre,v=>'NIT '+P(v.prov).nit));
+  if(k==='pilas')return tablaGrupo('Inventario por pila',agrupar(DB.viajes.filter(v=>v.pila),v=>v.pila,v=>PI(v.pila).nombre,v=>'capacidad '+(PI(v.pila).cap||0).toLocaleString('es-CO')+' t'));
+  if(k==='horas')return tablaGrupo('Llegadas por hora (hoy)',agrupar(vs,v=>v.hora.slice(0,2),v=>v.hora.slice(0,2)+':00 a '+v.hora.slice(0,2)+':59'));
+  if(k==='alertas'){const al=alertas(vs);return hoja('Alertas ('+al.length+')',al.map(([c,tx,id])=>`<div class="alert"${id?` data-v="${esc(id)}" style="cursor:pointer"`:''}><span class="dot" style="background:var(--${c})"></span><span>${esc(tx)}</span></div>`).join('')||'<p class="mut">Sin alertas.</p>')}
+  if(k==='calidad')return tablaGrupo('Calidad por tipo ('+per+')',agrupar(vs.filter(v=>v.lab),v=>v.lab.tipoReal,v=>T(v.lab.tipoReal).nombre,v=>{const s=T(v.lab.tipoReal).spec;return'máx. hum '+s.hum+' %, cen '+s.cen+' %, az '+s.az+' %'+(s.fsi?', FSI mín '+s.fsi:'')}));
+  if(k==='conciliacion')return hoja('Conciliación ('+per+')',`<div class="lista">${etapas.map(e=>`<button class="grow click" data-amp="etapa:${e.k}"><span class="g1"><b>${esc(e.n)}</b></span><span class="g2"><span>${e.vs.length} viajes</span><span>${fT(sumT(e.vs))}</span></span><span class="g3">${e.falta.length?`<span class="chip c-warn">Faltan ${e.falta.length}</span>`:(e.vs.length&&e.k!=='entrada'?'<span class="chip c-ok">Completo</span>':'')}</span></button>`).join('')}</div>
+   <div class="card" style="margin-top:12px"><dl class="kv"><dt>Valor de compra</dt><dd>${fCOP(sumVal(done))}</dd><dt>Liquidado</dt><dd>${fCOP(sumVal(done.filter(v=>v.liq)))}</dd><dt>Por liquidar</dt><dd>${fCOP(sumVal(done.filter(v=>!v.liq)))}</dd><dt>Descuentos por calidad</dt><dd>${fCOP(done.reduce((s,v)=>s+valor(v).desc,0))}</dd></dl></div>`);
+}
+
+let PREV=null;
 function fichaViaje(id){
-  const v=DB.viajes.find(x=>x.id===id);if(!v)return;const p=P(v.prov),m=M(v.mina),e=estado(v),val=valor(v);
-  modal(`<div class="row" style="justify-content:space-between"><h2>${esc(v.id)}</h2><button data-close>Cerrar</button></div>
+  const v=DB.viajes.find(x=>x.id===id);if(!v)return;PREV=$('#modal').classList.contains('on')&&$('#mbox').classList.contains('full')?{html:$('#mbox').innerHTML,full:true}:null;const p=P(v.prov),m=M(v.mina),e=estado(v),val=valor(v);
+  modal(`<div class="row" style="justify-content:space-between"><h2>${esc(v.id)}</h2>${PREV?'<button data-back>‹ Volver</button>':'<button data-close>Cerrar</button>'}</div>
   <div class="ticket"><div class="qr">${qrSvg(v.id)}</div><dl class="kv" style="flex:1">
   <dt>Estado</dt><dd><span class="chip ${e[1]}">${e[0]}</span></dd><dt>Fecha</dt><dd>${esc(v.fecha)} ${esc(v.hora)}</dd><dt>Placa</dt><dd>${esc(v.placa)}</dd>
   <dt>Proveedor</dt><dd>${esc(p.nombre)}</dd><dt>Mina</dt><dd>${esc(m.nombre)} · ${esc(m.municipio)}</dd><dt>Título</dt><dd>${esc(m.titulo)}</dd><dt>Certificado origen</dt><dd>${esc(v.cert)}</dd></dl></div>
@@ -432,7 +487,7 @@ const rolAc=()=>!YO?null:YO.rol==='superadmin'?'admin':YO.rol==='admin_empresa'?
 const vistas={empresa:vEmpresa,inicio:vInicio,bascula:vBascula,laboratorio:vLab,patio:vPatio,pagos:vPagos,maestros:vMaestros,usuarios:vUsuarios,acopios:vAcopios};
 const PERMISOS={superadmin:['inicio','empresa','acopios','pagos','bascula','laboratorio','patio','maestros','usuarios'],
   admin_empresa:['empresa','inicio','pagos','maestros','bascula','laboratorio','patio','usuarios'],gerente_empresa:['empresa','inicio','pagos','maestros','usuarios'],
-  admin:['inicio','bascula','laboratorio','patio','pagos','maestros','usuarios'],gerente:['inicio','pagos','maestros'],bascula:['bascula','inicio'],laboratorio:['laboratorio','inicio'],patio:['patio','inicio'],contabilidad:['pagos','inicio']};
+  admin:['inicio','bascula','laboratorio','patio','pagos','maestros','usuarios'],gerente:['inicio','pagos','maestros'],bascula:['bascula'],laboratorio:['laboratorio'],patio:['patio'],contabilidad:['pagos','inicio']};
 const permitidas=()=>{if(!YO)return[];const p=PERMISOS[YO.rol]||[];return AC?p:p.filter(k=>k==='acopios')};
 const vistaActual=()=>{const k=(location.hash||'').slice(1),p=permitidas();return p.includes(k)?k:p[0]};
 const ICO={inicio:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',empresa:'<path d="M3 21V7l7-4v18M10 21h11V10l-7-3M14 12h3M14 16h3M6 9h1M6 13h1M6 17h1"/>',
@@ -440,7 +495,7 @@ const ICO={inicio:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',empresa:'<path
   laboratorio:'<path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7 15h10"/>',patio:'<path d="M2 20l6-9 4 5 3-4 7 8zM2 20h20"/>',
   pagos:'<path d="M3 6h18v12H3zM3 10h18M7 15h4"/>',maestros:'<path d="M4 4h10l6 6v10H4zM14 4v6h6M8 14h8M8 17h5"/>',usuarios:'<path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a5 5 0 0 0-5-5"/>',
   mas:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>'};
-const NOMBRES={inicio:'Resumen',empresa:'Empresa',acopios:'Acopios',bascula:'Báscula',laboratorio:'Laboratorio',patio:'Patio',pagos:'Pagos',maestros:'Fichas',usuarios:'Usuarios'};
+const NOMBRES={inicio:'Gerente',empresa:'Empresa',acopios:'Acopios',bascula:'Báscula',laboratorio:'Laboratorio',patio:'Patio',pagos:'Pagos',maestros:'Fichas',usuarios:'Usuarios'};
 const svg=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICO[k]+'</svg>';
 function pintarMenu(k,p){
   const muchos=p.length>5;
@@ -626,13 +681,16 @@ async function crearAcopio(x){
 /* ============ Eventos ============ */
 window.addEventListener('hashchange',()=>{window.scrollTo(0,0);render()});
 document.addEventListener('click',async e=>{
-  const b=e.target.closest('button,[data-v],[data-pp]');if(!b)return;const d=b.dataset;
+  const b=e.target.closest('button,[data-v],[data-pp],[data-amp]');if(!b)return;const d=b.dataset;
+  if(d.back!==undefined&&PREV){const p=PREV;PREV=null;modal(p.html,p.full);return}
   if(b.id==='salir'){await sb.auth.signOut();location.reload();return}
   if(b.id==='btnCuenta'){if(YO)vCuenta();return}
   if(d.entrar){location.hash='#inicio';await entrarAcopio(d.entrar);return}
   if(b.id==='btnMas'){hojaMas();return}
   if(b.id==='guardarMarca'){guardarMarca();return}
   if(b.id==='quitarLogo'){marcaTmp.logo=null;pintarLogoPrev();return}
+  if(d.amp){ampliar(d.amp);return}
+  if(d.ampg){const g=GRUPOS.find(x=>x.k===d.ampg);if(g)listaViajes(g.n,g.vs,g.sub);return}
   if(d.cerrar){confirmarCierre(d.cerrar);return}
   if(d.cerrarok){if(ocupado)return;ocupado=true;cerrar();cargando('Cerrando liquidación…');try{const id=await q(sb.rpc('cerrar_liquidacion',{ac:ACID(),prov:d.cerrarok,p_desde:d.desde,p_hasta:d.hasta}));await cargarViajes();toast('Liquidación cerrada');ocupado=false;await vPagos();verLiquidacion(id)}catch(e){ocupado=false;vPagos()}finally{ocupado=false}return}
   if(d.pagar){if(ocupado)return;ocupado=true;try{await q(sb.rpc('marcar_liquidacion_pagada',{liq:d.pagar}));toast('Liquidación marcada como pagada')}catch(e){}finally{ocupado=false}vPagos();return}
@@ -681,7 +739,7 @@ document.addEventListener('change',async e=>{
     else if(t.id==='inMeta'){const v=Math.max(1,Number(t.value)||1);await q(sb.from('configuracion').upsert({acopio_id:ACID(),clave:'meta_diaria_t',valor:v}));DB.meta=v;toast('Meta guardada')}
   }catch(err){}
 });
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='inPl'){e.preventDefault();identificar(e.target.value)}if(e.key==='Escape')cerrar()});
+document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('section[data-amp]')){e.preventDefault();ampliar(e.target.dataset.amp);return}if(e.key==='Enter'&&e.target.id==='inPl'){e.preventDefault();identificar(e.target.value)}if(e.key==='Escape')cerrar()});
 document.addEventListener('submit',async e=>{
   const f=e.target;e.preventDefault();if(ocupado)return;
   if(f.id==='fL')return guardarLab(e);

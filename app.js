@@ -453,13 +453,13 @@ async function vAcopios(){
    <td><div class="row"><button class="pri" data-entrar="${a.id}">Entrar</button><button data-susp="${a.id}">${a.activo?'Suspender':'Reactivar'}</button></div></td></tr>`).join('')||'<tr><td colspan="7" class="mut">Aún no hay acopios. Crea el primero abajo.</td></tr>'}
   </tbody></table></div></div>
   <div class="card"><h3>Nuevo acopio</h3><form id="fA"><div class="f2">
-   <div><label>Nombre del acopio</label><input name="nombre" required></div><div><label>Código (2 a 6 letras o números)</label><input name="codigo" required maxlength="6" pattern="[A-Za-z0-9]{2,6}" style="text-transform:uppercase" placeholder="Ej. SAM"></div>
-   <div><label>NIT</label><input name="nit"></div><div><label>Municipio</label><input name="municipio"></div></div>
+   <div><label>Nombre del acopio</label><input name="nombre" required></div><div><label>Municipio</label><input name="municipio" required placeholder="Ej. Samacá"></div>
+   <div><label>NIT</label><input name="nit"></div></div>
    <h3 style="margin-top:14px">Administrador del acopio</h3><div class="f2">
    <div><label>Nombre</label><input name="anombre" required></div><div><label>Correo</label><input name="aemail" type="email" required autocomplete="off"></div>
    <div><label>Contraseña inicial (mín. 8)</label><input name="aclave" type="text" minlength="8" required autocomplete="off"></div></div>
    <button class="pri" style="margin-top:12px">Crear acopio y su administrador</button></form>
-   <p class="demo">El código va al inicio del número de cada viaje (por ejemplo SAM-20261205-001) y no se puede repetir. Al crear el acopio se cargan precios, especificaciones y pilas iniciales que su administrador puede ajustar.</p></div>`;
+   <p class="demo">El código se genera solo con las 3 primeras letras del municipio y un consecutivo (Samacá → SAM01, SAM02…). Va al inicio del número de cada viaje (SAM01-20261205-001) y no se puede cambiar. Al crear el acopio se cargan precios, especificaciones y pilas iniciales que su administrador puede ajustar.</p></div>`;
 }
 
 /* ============ Eventos ============ */
@@ -519,8 +519,9 @@ document.addEventListener('submit',async e=>{
     if(f.id==='fLogin'){const{error}=await sb.auth.signInWithPassword({email:String(x.get('email')).trim(),password:String(x.get('pass'))});if(error){toast(error.message==='Invalid login credentials'?'Correo o contraseña incorrectos':error.message);return}ocupado=false;await iniciarSesion();return}
     if(f.id==='fPass'){if(x.get('p1')!==x.get('p2')){toast('Las contraseñas no coinciden');return}const{error}=await sb.auth.updateUser({password:String(x.get('p1'))});if(error){toast('Error: '+error.message);return}cerrar();toast('Contraseña actualizada');return}
     if(f.id==='fU'){try{await crearUsuario(ACID(),String(x.get('nombre')).trim(),String(x.get('email')).trim().toLowerCase(),String(x.get('clave')),String(x.get('rol')));toast('Usuario creado');ocupado=false;vUsuarios()}catch(err){toast(err.message)}return}
-    if(f.id==='fA'){const codigo=String(x.get('codigo')).toUpperCase().trim();let nuevo;
-      try{nuevo=await q(sb.from('acopios').insert({nombre:String(x.get('nombre')).trim(),codigo,nit:x.get('nit')||null,municipio:x.get('municipio')||null}).select().single())}catch(err){return}
+    if(f.id==='fA'){let nuevo;
+      try{nuevo=await q(sb.from('acopios').insert({nombre:String(x.get('nombre')).trim(),nit:x.get('nit')||null,municipio:String(x.get('municipio')).trim()}).select().single())}catch(err){return}
+      const codigo=nuevo.codigo;
       try{await crearUsuario(nuevo.id,String(x.get('anombre')).trim(),String(x.get('aemail')).trim().toLowerCase(),String(x.get('aclave')),'admin');toast('Acopio '+codigo+' creado con su administrador')}
       catch(err){toast('Acopio creado, pero no el administrador: '+err.message)}
       ocupado=false;await vAcopios();return}

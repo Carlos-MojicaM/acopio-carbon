@@ -1,10 +1,11 @@
 -- =====================================================================
 -- ACOPIO DE CARBÓN · Base de datos MULTI-ACOPIO para Supabase
--- Versión 2 · 05-12-2026
+-- Versión 2.1 · 05-12-2026 (código automático por acopio)
 -- Cómo usarlo: Supabase → SQL Editor → New query → pegar todo → Ejecutar.
 -- ATENCIÓN: borra las tablas de la versión 1 (solo tenían datos de prueba)
 -- y las crea de nuevo. Los usuarios "admin" de la versión 1 quedan como
--- SUPERADMINISTRADORES.
+-- SUPERADMINISTRADORES. Si se ejecuta sobre la versión 2, BORRA TODOS los
+-- acopios y sus datos y solo conserva a los superadministradores.
 -- =====================================================================
 
 -- ---------- 0. Guardar los administradores actuales y limpiar la versión 1 ----------
@@ -12,9 +13,13 @@ create temp table if not exists _super (id uuid, nombre text, email text);
 truncate _super;
 do $$ begin
   if to_regclass('public.perfiles') is not null then
-    insert into _super select p.id, p.nombre, u.email
-      from public.perfiles p join auth.users u on u.id = p.id
-      where p.rol in ('admin','superadmin');
+    if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'perfiles' and column_name = 'acopio_id') then
+      -- Versión 2 o superior: solo se conservan los superadministradores
+      insert into _super select p.id, p.nombre, u.email from public.perfiles p join auth.users u on u.id = p.id where p.rol = 'superadmin';
+    else
+      -- Versión 1: el "admin" pasa a ser superadministrador
+      insert into _super select p.id, p.nombre, u.email from public.perfiles p join auth.users u on u.id = p.id where p.rol = 'admin';
+    end if;
   end if;
 end $$;
 
@@ -22,7 +27,7 @@ drop view if exists public.v_resumen_diario, public.v_viajes;
 drop table if exists public.analisis_lab, public.viajes, public.contador_viajes, public.pesajes_bascula,
   public.vehiculos, public.minas, public.perfiles, public.proveedores, public.pilas,
   public.configuracion, public.especificaciones, public.tipos_carbon, public.acopios cascade;
-drop function if exists public.mi_rol(), public.mi_proveedor(), public.mi_acopio(), public.es_super(),
+drop function if exists public.generar_codigo_acopio(), public.codigo_acopio_fijo(), public.mi_rol(), public.mi_proveedor(), public.mi_acopio(), public.es_super(),
   public.puede(uuid, text[]), public.antes_de_crear_viaje(), public.evaluar_analisis(),
   public.al_crear_acopio(), public.antes_de_editar_viaje(), public.borrar_datos_acopio(uuid) cascade;
 drop policy if exists evidencias_ver on storage.objects;
@@ -31,7 +36,7 @@ drop policy if exists evidencias_subir on storage.objects;
 -- ---------- 1. Acopios (empresas) y usuarios ----------
 create table public.acopios (
   id uuid primary key default gen_random_uuid(),
-  codigo text not null unique check (codigo ~ '^[A-Z0-9]{2,6}$'),  -- va en el número de cada viaje
+  codigo text not null unique check (codigo ~ '^[A-Z]{3}[0-9]{2,3}$'),  -- se genera solo (ej. SAM01); va en el número de cada viaje
   nombre text not null,
   nit text,
   municipio text,
@@ -353,6 +358,39 @@ create policy evidencias_ver on storage.objects for select to authenticated
 create policy evidencias_subir on storage.objects for insert to authenticated
   with check (bucket_id = 'evidencias' and (storage.foldername(name))[1] = public.mi_acopio()::text
               and public.mi_rol() in ('admin','bascula','laboratorio','patio'));
+
+-- ---------- 9b. Código automático y único por acopio ----------
+create or replace function public.generar_codigo_acopio() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare base text; n integer;
+begin
+  base := upper(translate(coalesce(nullif(trim(new.municipio), ''), new.nombre),
+                          'áéíóúüñÁÉÍÓÚÜÑàèìòùÀÈÌÒÙ', 'aeiouunAEIOUUNaeiouAEIOU'));
+  base := regexp_replace(base, '[^A-Z]', '', 'g');
+  base := rpad(left(base, 3), 3, 'X');
+  -- Evita que dos acopios creados al mismo tiempo reciban el mismo número
+  perform pg_advisory_xact_lock(hashtext('codigo_acopio_' || base));
+  select coalesce(max(substring(codigo from 4)::integer), 0) + 1 into n
+    from acopios where codigo ~ ('^' || base || '[0-9]+$');
+  new.codigo := base || lpad(n::text, 2, '0');
+  return new;
+end $$;
+
+drop trigger if exists acopios_codigo on public.acopios;
+create trigger acopios_codigo before insert on public.acopios
+  for each row execute function public.generar_codigo_acopio();
+
+-- El código ya no se puede cambiar después de creado (va en el número de cada viaje)
+create or replace function public.codigo_acopio_fijo() returns trigger
+language plpgsql as $$
+begin
+  if new.codigo <> old.codigo then raise exception 'El código del acopio no se puede cambiar'; end if;
+  return new;
+end $$;
+drop trigger if exists acopios_codigo_fijo on public.acopios;
+create trigger acopios_codigo_fijo before update on public.acopios
+  for each row execute function public.codigo_acopio_fijo();
+
 
 -- ---------- 10. Restaurar superadministradores ----------
 insert into public.perfiles (id, nombre, email, rol)

@@ -1,0 +1,438 @@
+/* Acopio de Carbón · versión conectada a Supabase
+   Configuración: URL del proyecto y clave PÚBLICA (publishable). Nunca poner aquí la clave secreta. */
+const SUPABASE_URL = 'https://lvqvwzzxshzondlmcvzl.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_5U5arkO9kxrmlG6YAcfBfw_KCiwve6R';
+{
+/* ============ Utilidades ============ */
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const hoy=()=>ymd(new Date());
+const addDays=(s,n)=>{const [y,m,d]=s.split('-').map(Number);return ymd(new Date(y,m-1,d+n))};
+const diasHasta=s=>{const [y,m,d]=s.split('-').map(Number);const t=new Date();t.setHours(0,0,0,0);return Math.round((new Date(y,m-1,d)-t)/864e5)};
+const fT=kg=>(kg/1000).toLocaleString('es-CO',{minimumFractionDigits:1,maximumFractionDigits:1})+' t';
+const fKg=kg=>Math.round(kg).toLocaleString('es-CO')+' kg';
+const fCOP=v=>'$ '+Math.round(v).toLocaleString('es-CO');
+const f1=v=>v==null?'–':Number(v).toLocaleString('es-CO',{maximumFractionDigits:2});
+const rnd=Math.random,pick=a=>a[Math.floor(rnd()*a.length)];
+function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),3200)}
+function modal(html){$('#mbox').innerHTML=html;$('#modal').classList.add('on')}
+function cerrar(){$('#modal').classList.remove('on')}
+$('#modal').addEventListener('click',e=>{if(e.target.id==='modal'||e.target.dataset.close!==undefined)cerrar()});
+function qrSvg(text){try{const q=qrcode(0,'M');q.addData(text);q.make();return q.createSvgTag({cellSize:4,margin:2})}catch(e){return '<div class="mut">QR: '+esc(text)+'</div>'}}
+const cargando=t=>{$('#view').innerHTML='<div class="card"><p class="mut">'+esc(t||'Cargando…')+'</p></div>'};
+
+/* ============ Supabase ============ */
+const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+async function q(p){const{data,error}=await p;if(error){toast('Error: '+error.message);throw error}return data}
+let DB={tipos:[],proveedores:[],minas:[],vehiculos:[],pilas:[],viajes:[],meta:1400},YO=null;
+const T=id=>DB.tipos.find(t=>t.id===id)||{id,nombre:id,precio:0,spec:{mv:[0,0],hum:0,cen:0,az:0,fsi:0}};
+const P=id=>DB.proveedores.find(p=>p.id===id)||{id,nombre:'(desconocido)',nit:'',rucomVence:'2999-01-01'};
+const M=id=>DB.minas.find(m=>m.id===id)||{id,nombre:'(desconocida)',titulo:'',municipio:'',tipos:[],tituloVence:'2999-01-01'};
+const V=pl=>DB.vehiculos.find(v=>v.placa===pl);
+const PI=id=>DB.pilas.find(p=>p.id===id)||{id,nombre:id};
+const mapTipo=r=>({id:r.id,nombre:r.nombre,precio:+r.precio_ton,spec:{mv:[+r.volatiles_min,+r.volatiles_max],hum:+r.humedad_max,cen:+r.cenizas_max,az:+r.azufre_max,fsi:+r.fsi_min}});
+const mapProv=r=>({id:r.id,nombre:r.nombre,nit:r.nit,rucom:r.rucom,rucomVence:r.rucom_vence,tel:r.telefono});
+const mapMina=r=>({id:r.id,prov:r.proveedor_id,nombre:r.nombre,titulo:r.titulo,municipio:r.municipio,tituloVence:r.titulo_vence,tipos:r.tipos||[],def:r.tipo_defecto});
+const mapVeh=r=>({placa:r.placa,prov:r.proveedor_id,mina:r.mina_id,tara:r.tara_kg,clase:r.clase});
+const mapPila=r=>({id:r.id,nombre:r.nombre,tipo:r.tipo_id,cap:+r.capacidad_t});
+const mapLab=a=>{a=Array.isArray(a)?a[0]:a;return a?{hum:+a.humedad,cen:+a.cenizas,mv:+a.volatiles,az:+a.azufre,pc:a.poder_calorifico,fsi:+a.fsi,tipoReal:a.tipo_real,castigo:+a.castigo_pct,sem:a.semaforo}:null};
+const mapViaje=r=>{const d=new Date(r.hora_entrada);return{id:r.id,fecha:r.fecha,hora:pad(d.getHours())+':'+pad(d.getMinutes()),placa:r.placa,prov:r.proveedor_id,mina:r.mina_id,tipoDecl:r.tipo_declarado,pe:r.peso_entrada_kg,ps:r.peso_salida_kg,lab:mapLab(r.analisis_lab),pila:r.pila_id,cert:r.certificado_origen||'—'}};
+
+async function cargarMaestros(){
+  const [t,p,m,v,pi,c]=await Promise.all([q(sb.from('tipos_carbon').select('*').order('id')),q(sb.from('proveedores').select('*').order('nombre')),q(sb.from('minas').select('*').order('nombre')),
+    q(sb.from('vehiculos').select('*').order('placa')),q(sb.from('pilas').select('*').order('id')),q(sb.from('configuracion').select('*'))]);
+  DB.tipos=t.map(mapTipo);DB.proveedores=p.map(mapProv);DB.minas=m.map(mapMina);DB.vehiculos=v.map(mapVeh);DB.pilas=pi.map(mapPila);
+  const meta=c.find(x=>x.clave==='meta_diaria_t');DB.meta=meta?Number(meta.valor):1400;
+}
+async function cargarViajes(){
+  const r=await q(sb.from('viajes').select('*, analisis_lab(*)').gte('fecha',addDays(hoy(),-30)).order('hora_entrada').limit(5000));
+  const abiertos=await q(sb.from('viajes').select('*, analisis_lab(*)').lt('fecha',addDays(hoy(),-30)).is('peso_salida_kg',null));
+  DB.viajes=abiertos.concat(r).map(mapViaje);
+}
+let recargaT=null;
+function suscribir(){
+  const onCambio=()=>{clearTimeout(recargaT);recargaT=setTimeout(async()=>{await cargarViajes();const k=vistaActual();if(['inicio','patio','pagos'].includes(k))render();else if(k==='bascula'&&bState.modo==='salida'&&!bState.salidaId)vBascula()},700)};
+  sb.channel('acopio').on('postgres_changes',{event:'*',schema:'public',table:'viajes'},onCambio).on('postgres_changes',{event:'*',schema:'public',table:'analisis_lab'},onCambio).subscribe();
+}
+
+/* ============ Reglas de calidad (copia de las del servidor, solo para sugerir; el servidor decide) ============ */
+function clasificar(l){if(l.fsi<3)return'TE';if(l.mv<22)return'BV';if(l.mv<31)return'MV';return'AV'}
+function evaluar(l){const tr=clasificar(l),s=T(tr).spec;let c=0;if(l.hum>s.hum)c+=(l.hum-s.hum);if(l.cen>s.cen)c+=(l.cen-s.cen)*2;if(l.az>s.az)c+=(l.az-s.az)*20;if(s.fsi>0&&l.fsi<s.fsi)c+=(s.fsi-l.fsi)*3;c=Math.min(40,c);const rech=l.cen>s.cen+5||l.az>s.az+.6;return{tipoReal:tr,sem:rech?'R':c>0?'A':'V'}}
+function labSimulado(tipoId){
+  const s=T(tipoId).spec,mid=(s.mv[0]+s.mv[1])/2,w=(s.mv[1]-s.mv[0])/2;
+  const l={hum:+(s.hum-2.5+rnd()*3.2).toFixed(1),cen:+(s.cen-2.5+rnd()*3.6).toFixed(1),mv:+(mid+(rnd()*2-1)*w*.8).toFixed(1),az:+(s.az-.3+rnd()*.4).toFixed(2),pc:Math.round(7100+rnd()*700),fsi:tipoId==='TE'?Math.round(rnd()*2):Math.max(0,Math.min(9,Math.round(s.fsi+rnd()*3-1)))};
+  if(rnd()<.05)l.cen=+(l.cen+6).toFixed(1);return l;
+}
+const neto=v=>v.ps!=null?v.pe-v.ps:0;
+function estado(v){if(v.lab&&v.lab.sem==='R')return['Rechazado','c-bad'];if(v.ps==null)return['Falta pesaje de salida','c-warn'];if(!v.lab)return['Falta laboratorio','c-warn'];if(!v.pila)return['Falta asignar pila','c-warn'];return['Completo','c-ok']}
+const semChip=l=>!l?'<span class="chip c-n">Pendiente</span>':l.sem==='V'?'<span class="chip c-ok">Cumple</span>':l.sem==='A'?'<span class="chip c-warn">Castigo '+f1(l.castigo)+' %</span>':'<span class="chip c-bad">Rechazo</span>';
+function bloqueo(prov,mina){const r=[],p=P(prov),m=M(mina);if(diasHasta(p.rucomVence)<0)r.push('RUCOM de '+p.nombre+' vencido desde '+p.rucomVence);if(diasHasta(m.tituloVence)<0)r.push('Título '+m.titulo+' vencido desde '+m.tituloVence);return r}
+function valor(v){if(!v.lab||v.ps==null)return{bruto:0,desc:0,neto:0};const b=neto(v)/1000*T(v.lab.tipoReal).precio,d=b*Math.min(100,v.lab.castigo)/100;return{bruto:b,desc:d,neto:b-d}}
+
+/* ============ Báscula: adaptador ============
+   Modo SIMULADO. Para la báscula real se reemplaza BasculaSimulada por un adaptador que reciba
+   las lecturas del agente del PC de la báscula y llame a Bascula.emitir(peso, estable). */
+const Bascula={modo:'SIMULADO',peso:0,estable:true,oyentes:[],onCambio(fn){this.oyentes.push(fn)},emitir(p,e){this.peso=p;this.estable=e;this.oyentes.forEach(f=>f(p,e))}};
+const BasculaSimulada={obj:0,quietos:0,subir(kg){this.obj=kg;this.quietos=0},bajar(){this.obj=0;this.quietos=0},
+  tick(){let p=Bascula.peso;const d=this.obj-p;if(Math.abs(d)>25){p+=d*.4+(rnd()*2-1)*Math.min(60,Math.abs(d)*.2);this.quietos=0}else{p=this.obj;this.quietos++}Bascula.emitir(Math.max(0,Math.round(p/10)*10),this.quietos>=5)}};
+setInterval(()=>BasculaSimulada.tick(),220);
+
+/* ============ Vistas ============ */
+let rango='hoy',bState={modo:'entrada',placa:'',mina:null,tipo:null,salidaId:null};
+function enRango(v){const t=hoy();if(rango==='hoy')return v.fecha===t;const n=rango==='7'?6:29;return v.fecha>=addDays(t,-n)&&v.fecha<=t}
+function barras(obj){const e=Object.entries(obj).sort((a,b)=>b[1]-a[1]);if(!e.length)return'<p class="mut">Sin datos en este periodo.</p>';const mx=Math.max(...e.map(x=>x[1]),1);
+  return'<div class="bars">'+e.map(([k,v])=>'<div class="b"><span title="'+esc(k)+'">'+esc(k)+'</span><span class="t"><i style="width:'+(v/mx*100).toFixed(1)+'%"></i></span><span class="num">'+fT(v)+'</span></div>').join('')+'</div>'}
+function alertas(vs){
+  const a=[];
+  DB.proveedores.forEach(p=>{const d=diasHasta(p.rucomVence);if(d<0)a.push(['bad','RUCOM vencido: '+p.nombre+'. Recepción bloqueada.']);else if(d<=30)a.push(['warn','RUCOM de '+p.nombre+' vence en '+d+' días.'])});
+  DB.minas.forEach(m=>{const d=diasHasta(m.tituloVence);if(d<0)a.push(['bad','Título '+m.titulo+' ('+m.nombre+') vencido. Recepción bloqueada.']);else if(d<=30)a.push(['warn','Título '+m.titulo+' ('+m.nombre+') vence en '+d+' días.'])});
+  const ahora=new Date(),hm=ahora.getHours()*60+ahora.getMinutes();
+  vs.slice().reverse().forEach(v=>{
+    if(v.lab&&v.lab.sem==='R')a.push(['bad',v.id+' · '+P(v.prov).nombre+': rechazado por calidad (cenizas '+f1(v.lab.cen)+' %, azufre '+f1(v.lab.az)+' %).',v.id]);
+    if(v.lab&&v.lab.tipoReal!==v.tipoDecl)a.push(['warn',v.id+': se declaró '+T(v.tipoDecl).nombre.toLowerCase()+' y el laboratorio indica '+T(v.lab.tipoReal).nombre.toLowerCase()+'.',v.id]);
+    if(v.ps==null&&v.fecha===hoy()){const[h,m]=v.hora.split(':').map(Number);if(hm-(h*60+m)>120)a.push(['warn',v.id+' ('+v.placa+') lleva más de 2 horas sin pesaje de salida.',v.id])}
+    const ve=V(v.placa);if(ve&&v.ps!=null&&Math.abs(v.ps-ve.tara)/ve.tara>.04)a.push(['warn',v.id+': la tara pesada ('+fKg(v.ps)+') difiere más de 4 % de la registrada.',v.id]);
+  });
+  return a;
+}
+function vInicio(){
+  const t=hoy(),vs=DB.viajes.filter(enRango),done=vs.filter(v=>v.ps!=null),tons=done.reduce((s,v)=>s+neto(v),0);
+  const ayer=DB.viajes.filter(v=>v.fecha===addDays(t,-1)&&v.ps!=null).reduce((s,v)=>s+neto(v),0);
+  const dias=rango==='hoy'?1:new Set(vs.map(v=>v.fecha)).size||1,meta=DB.meta*dias;
+  const pend=vs.filter(v=>estado(v)[1]==='c-warn').length,rech=vs.filter(v=>v.lab&&v.lab.sem==='R').length;
+  const porTipo={},porOrigen={},porProv={};
+  done.forEach(v=>{const tp=T(v.lab?v.lab.tipoReal:v.tipoDecl).nombre,m=M(v.mina),pn=P(v.prov).nombre;porTipo[tp]=(porTipo[tp]||0)+neto(v);porOrigen[m.municipio]=(porOrigen[m.municipio]||0)+neto(v);porProv[pn]=(porProv[pn]||0)+neto(v)});
+  const qq={};done.filter(v=>v.lab).forEach(v=>{const k=v.lab.tipoReal;qq[k]=qq[k]||{w:0,hum:0,cen:0,mv:0,az:0,fsi:0};const w=neto(v);qq[k].w+=w;['hum','cen','mv','az','fsi'].forEach(x=>qq[k][x]+=v.lab[x]*w)});
+  const cell=(val,lim,mayor)=>{const bad=mayor?val>lim:val<lim;return'<td class="num" style="color:'+(bad?'var(--bad)':'inherit')+';font-weight:'+(bad?700:400)+'">'+f1(val)+'</td>'};
+  const qRows=DB.tipos.filter(tp=>qq[tp.id]).map(tp=>{const o=qq[tp.id],s=tp.spec,a=x=>o[x]/o.w;return'<tr><td>'+esc(tp.nombre)+'</td><td class="num">'+fT(o.w)+'</td>'+cell(a('hum'),s.hum,1)+cell(a('cen'),s.cen,1)+'<td class="num">'+f1(a('mv'))+'</td>'+cell(a('az'),s.az,1)+(s.fsi?cell(a('fsi'),s.fsi,0):'<td class="num">'+f1(a('fsi'))+'</td>')+'</tr>'}).join('');
+  const hrs=Array(13).fill(0);if(rango==='hoy')done.forEach(v=>{const h=+v.hora.slice(0,2);if(h>=6&&h<=18)hrs[h-6]+=neto(v)});const hmx=Math.max(...hrs,1);
+  const stock=DB.pilas.map(p=>({p,t:DB.viajes.filter(v=>v.pila===p.id&&v.ps!=null).reduce((s,v)=>s+neto(v),0)}));
+  const al=alertas(vs),lista=vs.slice().reverse().slice(0,40);
+  $('#view').innerHTML=`
+  <div class="row" style="justify-content:space-between;margin-bottom:12px">
+    <div><h1 style="font-size:clamp(26px,4vw,36px)">${rango==='hoy'?'Hoy se han recibido '+fT(tons):'Recibido en '+(rango==='7'?'7':'30')+' días: '+fT(tons)}</h1>
+    <div class="mut">${new Date().toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long',year:'numeric'})} · se actualiza solo</div></div>
+    <div class="row"><div class="seg" role="group" aria-label="Periodo">${[['hoy','Hoy'],['7','7 días'],['30','30 días']].map(([k,l])=>`<button data-r="${k}" class="${rango===k?'on':''}">${l}</button>`).join('')}</div>
+    <button class="pri" id="btnWa">Resumen WhatsApp</button></div>
+  </div>
+  ${!DB.proveedores.length?`<div class="card"><h3>La base de datos está vacía</h3><p class="mut">Registra proveedores, minas y vehículos en <a href="#maestros">Fichas</a>, o carga los datos de prueba desde allí.</p></div>`:''}
+  <div class="kpis">
+    <div class="kpi hero"><div class="l">Toneladas netas</div><div class="v">${(tons/1000).toLocaleString('es-CO',{maximumFractionDigits:1})}</div>
+      <div class="meter"><i style="width:${Math.min(100,tons/1000/meta*100).toFixed(1)}%"></i></div><div class="d">${Math.round(tons/1000/meta*100)} % de la meta (${meta.toLocaleString('es-CO')} t)</div></div>
+    <div class="kpi"><div class="l">Viajes</div><div class="v">${vs.length}</div><div class="d mut">${done.length} con peso neto</div></div>
+    <div class="kpi"><div class="l">En proceso</div><div class="v" style="color:${pend?'#a87400':'inherit'}">${pend}</div><div class="d mut">salida, laboratorio o pila</div></div>
+    <div class="kpi"><div class="l">Rechazados</div><div class="v" style="color:${rech?'var(--bad)':'inherit'}">${rech}</div><div class="d mut">por calidad</div></div>
+    ${rango==='hoy'?`<div class="kpi"><div class="l">Frente a ayer</div><div class="v">${ayer?((tons-ayer)/ayer*100>=0?'+':'')+Math.round((tons-ayer)/ayer*100)+' %':'–'}</div><div class="d mut">ayer ${fT(ayer)}</div></div>`:''}
+  </div>
+  <div class="grid">
+    <div class="card"><h3>Por tipo de carbón</h3>${barras(porTipo)}<div class="demo">Tipo según laboratorio; si aún no hay análisis, el declarado.</div></div>
+    <div class="card"><h3>Por origen (municipio)</h3>${barras(porOrigen)}</div>
+    <div class="card"><h3>Por proveedor</h3>${barras(porProv)}</div>
+    <div class="card"><h3>Alertas (${al.length})</h3>${al.length?al.slice(0,12).map(([c,tx,id])=>`<div class="alert"${id?` data-v="${esc(id)}" style="cursor:pointer"`:''}><span class="dot" style="background:var(--${c})"></span><span>${esc(tx)}</span></div>`).join(''):'<p class="mut">Sin alertas.</p>'}</div>
+  </div>
+  <div class="card"><h3>Calidad promedio ponderada por tipo</h3><div class="scroll"><table><thead><tr><th>Tipo</th><th class="num">Toneladas</th><th class="num">Humedad %</th><th class="num">Cenizas %</th><th class="num">Volátiles %</th><th class="num">Azufre %</th><th class="num">FSI</th></tr></thead><tbody>${qRows||'<tr><td colspan="7" class="mut">Sin análisis.</td></tr>'}</tbody></table></div><div class="demo">En rojo, los valores fuera de la especificación de compra.</div></div>
+  <div class="grid">
+    ${rango==='hoy'?`<div class="card"><h3>Toneladas por hora de llegada</h3><div class="hours">${hrs.map((v,i)=>`<div title="${fT(v)}"><i style="height:${(v/hmx*90).toFixed(0)}%"></i>${i+6}</div>`).join('')}</div></div>`:''}
+    <div class="card"><h3>Inventario en patio (últimos 30 días)</h3>${stock.map(({p,t})=>`<div class="bars"><div class="b"><span>${esc(p.nombre)}</span><span class="t"><i style="width:${Math.min(100,t/1000/p.cap*100).toFixed(1)}%;background:${t/1000/p.cap>.9?'var(--bad)':'var(--coal)'}"></i></span><span class="num">${fT(t)}</span></div></div>`).join('')}</div>
+  </div>
+  <div class="card"><h3>Viajes ${rango==='hoy'?'de hoy':'del periodo'} (${vs.length})</h3><div class="scroll"><table class="stack"><thead><tr><th>Viaje</th><th>Hora</th><th>Placa</th><th>Proveedor</th><th>Tipo</th><th class="num">Neto</th><th>Calidad</th><th>Estado</th></tr></thead><tbody>
+  ${lista.map(v=>{const e=estado(v);return`<tr class="click" data-v="${esc(v.id)}"><td>${esc(v.id)}</td><td>${rango==='hoy'?esc(v.hora):esc(v.fecha.slice(5))+' '+esc(v.hora)}</td><td>${esc(v.placa)}</td><td>${esc(P(v.prov).nombre)}</td><td>${esc(v.tipoDecl)}</td><td class="num">${v.ps!=null?fT(neto(v)):'–'}</td><td>${semChip(v.lab)}</td><td><span class="chip ${e[1]}">${e[0]}</span></td></tr>`}).join('')||'<tr><td colspan="8" class="mut">Aún no hay viajes.</td></tr>'}
+  </tbody></table></div>${vs.length>40?'<div class="demo">Se muestran los 40 más recientes.</div>':''}</div>`;
+}
+function fichaViaje(id){
+  const v=DB.viajes.find(x=>x.id===id);if(!v)return;const p=P(v.prov),m=M(v.mina),e=estado(v),val=valor(v);
+  modal(`<div class="row" style="justify-content:space-between"><h2>${esc(v.id)}</h2><button data-close>Cerrar</button></div>
+  <div class="ticket"><div class="qr">${qrSvg(v.id)}</div><dl class="kv" style="flex:1">
+  <dt>Estado</dt><dd><span class="chip ${e[1]}">${e[0]}</span></dd><dt>Fecha</dt><dd>${esc(v.fecha)} ${esc(v.hora)}</dd><dt>Placa</dt><dd>${esc(v.placa)}</dd>
+  <dt>Proveedor</dt><dd>${esc(p.nombre)}</dd><dt>Mina</dt><dd>${esc(m.nombre)} · ${esc(m.municipio)}</dd><dt>Título</dt><dd>${esc(m.titulo)}</dd><dt>Certificado origen</dt><dd>${esc(v.cert)}</dd></dl></div>
+  <h3 style="margin-top:14px">Pesaje</h3><dl class="kv"><dt>Entrada</dt><dd>${fKg(v.pe)}</dd><dt>Salida (tara)</dt><dd>${v.ps!=null?fKg(v.ps):'Pendiente'}</dd><dt>Neto</dt><dd>${v.ps!=null?fKg(neto(v)):'–'}</dd></dl>
+  <h3 style="margin-top:14px">Laboratorio</h3>${v.lab?`<dl class="kv"><dt>Declarado</dt><dd>${esc(T(v.tipoDecl).nombre)}</dd><dt>Según análisis</dt><dd>${esc(T(v.lab.tipoReal).nombre)}</dd>
+  <dt>Humedad</dt><dd>${f1(v.lab.hum)} %</dd><dt>Cenizas</dt><dd>${f1(v.lab.cen)} %</dd><dt>Volátiles</dt><dd>${f1(v.lab.mv)} %</dd><dt>Azufre</dt><dd>${f1(v.lab.az)} %</dd><dt>Poder calorífico</dt><dd>${v.lab.pc?Number(v.lab.pc).toLocaleString('es-CO')+' kcal/kg':'–'}</dd><dt>FSI</dt><dd>${f1(v.lab.fsi)}</dd><dt>Resultado</dt><dd>${semChip(v.lab)}</dd></dl>`:'<p class="mut">Pendiente de análisis.</p>'}
+  <h3 style="margin-top:14px">Patio y pago</h3><dl class="kv"><dt>Pila</dt><dd>${v.pila?esc(PI(v.pila).nombre):'Sin asignar'}</dd><dt>Valor bruto</dt><dd>${fCOP(val.bruto)}</dd><dt>Descuento calidad</dt><dd>${fCOP(val.desc)}</dd><dt>A pagar</dt><dd>${fCOP(val.neto)}</dd></dl>`);
+}
+function resumenWa(){
+  const t=hoy(),vs=DB.viajes.filter(v=>v.fecha===t),done=vs.filter(v=>v.ps!=null),tons=done.reduce((s,v)=>s+neto(v),0),pt={};
+  done.forEach(v=>{const k=T(v.lab?v.lab.tipoReal:v.tipoDecl).nombre;pt[k]=(pt[k]||0)+neto(v)});
+  const al=alertas(vs).filter(a=>a[0]==='bad').length;
+  const txt=`*Acopio de carbón — ${t}*\nRecibido: ${fT(tons)} (${Math.round(tons/1000/DB.meta*100)} % de la meta)\nViajes: ${vs.length} · Rechazados: ${vs.filter(v=>v.lab&&v.lab.sem==='R').length}\n`+Object.entries(pt).map(([k,v])=>`• ${k}: ${fT(v)}`).join('\n')+`\nAlertas críticas: ${al}`;
+  modal(`<h2>Resumen para WhatsApp</h2><p class="mut">El envío automático diario se activará con la API oficial de WhatsApp. Por ahora puedes copiarlo o abrirlo.</p>
+  <pre style="white-space:pre-wrap;background:var(--bg);padding:12px;border-radius:10px;font-size:14px">${esc(txt)}</pre>
+  <div class="row"><button class="pri" id="cpWa">Copiar</button><a href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener"><button>Abrir en WhatsApp</button></a><button data-close>Cerrar</button></div>`);
+  $('#cpWa').onclick=()=>navigator.clipboard.writeText(txt).then(()=>toast('Resumen copiado'),()=>toast('No se pudo copiar; selecciónalo a mano'));
+}
+
+function vBascula(){
+  const ve=V(bState.placa),dentro=DB.viajes.filter(v=>v.ps==null);let info='',sal='';
+  if(bState.modo==='entrada'&&bState.placa&&!ve)info=`<div class="block" style="color:#a87400;border-color:var(--warn);background:#d99a0018">La placa ${esc(bState.placa)} no está registrada.</div><button class="dark" id="regV">Registrar vehículo nuevo</button>`;
+  if(bState.modo==='entrada'&&ve){
+    const p=P(ve.prov),minas=DB.minas.filter(m=>m.prov===p.id);if(!bState.mina)bState.mina=ve.mina||(minas[0]&&minas[0].id);const m=M(bState.mina);if(!bState.tipo||!m.tipos.includes(bState.tipo))bState.tipo=m.def||m.tipos[0];
+    const bl=bloqueo(p.id,m.id);
+    info=`<dl class="kv"><dt>Proveedor</dt><dd>${esc(p.nombre)}</dd><dt>Vehículo</dt><dd>${esc(ve.clase)} · tara ${fKg(ve.tara)}</dd><dt>Título</dt><dd>${esc(m.titulo)} · ${esc(m.municipio)}</dd></dl>
+    <label for="selMina" style="margin-top:10px">Mina de origen</label><select id="selMina">${minas.map(x=>`<option value="${x.id}" ${x.id===m.id?'selected':''}>${esc(x.nombre)} (${esc(x.municipio)})</option>`).join('')}</select>
+    <label style="margin-top:10px">Tipo de carbón declarado</label><div class="tipos">${m.tipos.map(id=>`<button data-tipo="${esc(id)}" class="${id===bState.tipo?'on':''}">${esc(T(id).nombre)}</button>`).join('')}</div>
+    <label for="inCert" style="margin-top:10px">Certificado de origen</label><input id="inCert" placeholder="Número del certificado" value="${esc(bState.cert||'')}">
+    ${bl.length?bl.map(x=>`<div class="block">Recepción bloqueada: ${esc(x)}</div>`).join(''):'<p class="mut" style="margin-top:8px">Documentos vigentes ✓</p>'}
+    <button class="pri" id="capE" style="width:100%;margin-top:10px" ${bl.length?'disabled':''}>Capturar peso y crear viaje</button>`;
+  }
+  if(bState.modo==='salida')sal=dentro.length?`<label for="selSal">Camión que sale</label><select id="selSal"><option value="">Elige el viaje…</option>${dentro.map(v=>`<option value="${esc(v.id)}" ${v.id===bState.salidaId?'selected':''}>${esc(v.placa)} · ${esc(v.id)} · entró ${esc(v.hora)}</option>`).join('')}</select>
+    <button class="pri" id="capS" style="width:100%;margin-top:10px" disabled>Capturar tara y cerrar pesaje</button>`:'<p class="mut">No hay camiones pendientes de salida.</p>';
+  $('#view').innerHTML=`<h2>Báscula</h2><div class="grid"><div>
+    <div class="ind" aria-live="polite"><div class="w" id="peso">0</div><div class="st"><span><span class="led" id="led"></span><span id="est">Vacía</span></span><span>kg · modo ${Bascula.modo}</span></div></div>
+    <div class="card" style="margin-top:14px"><h3>Simulador de báscula</h3><p class="mut">Reemplaza la báscula real mientras hacemos pruebas. Los viajes sí se guardan en la base de datos.</p>
+     <div class="row"><button class="dark" id="simLl">Simular llegada de camión</button><button id="simBaj">Bajar camión</button></div></div></div>
+   <div class="card"><div class="seg" style="margin-bottom:12px"><button data-m="entrada" class="${bState.modo==='entrada'?'on':''}">Entrada</button><button data-m="salida" class="${bState.modo==='salida'?'on':''}">Salida</button></div>
+    ${bState.modo==='entrada'?`<label for="inPl">Placa (escanear QR del camión o escribir)</label>
+     <div class="row"><input id="inPl" list="dlPl" value="${esc(bState.placa)}" placeholder="Ej. TSK412" autocomplete="off" style="flex:1;text-transform:uppercase"><button id="btnPl">Buscar</button></div>
+     <datalist id="dlPl">${DB.vehiculos.map(v=>`<option value="${esc(v.placa)}">`).join('')}</datalist><div style="margin-top:12px">${info}</div>`:sal}</div></div>`;
+  pintarPeso(Bascula.peso,Bascula.estable);
+}
+let ocupado=false;
+function pintarPeso(p,e){const w=$('#peso');if(!w)return;w.textContent=p.toLocaleString('es-CO');$('#led').className='led '+(p===0?'':e?'on':'mv');$('#est').textContent=p===0?'Vacía':e?'Estable':'Moviendo';
+  const c=$('#capE')||$('#capS');if(c)c.disabled=ocupado||!(e&&p>0)||(c.id==='capE'&&!!document.querySelector('.block:not([style])'))||(c.id==='capS'&&!bState.salidaId)}
+Bascula.onCambio(pintarPeso);
+function identificar(pl){bState.placa=pl.toUpperCase().replace(/[^A-Z0-9]/g,'');bState.mina=null;bState.tipo=null;bState.cert='';const ve=V(bState.placa);
+  if(ve){const carga=ve.clase==='Tractomula'?30000+rnd()*4000:16000+rnd()*3300;BasculaSimulada.subir(Math.round((ve.tara+carga)/10)*10)}vBascula()}
+async function crearViaje(){
+  const ve=V(bState.placa),m=M(bState.mina);if(!ve||!Bascula.estable||Bascula.peso<=0||ocupado)return;
+  ocupado=true;const peso=Bascula.peso,cert=($('#inCert')||{}).value||null;
+  try{
+    const r=await q(sb.from('viajes').insert({placa:ve.placa,proveedor_id:ve.prov,mina_id:m.id,tipo_declarado:bState.tipo,peso_entrada_kg:peso,certificado_origen:cert,origen_pesaje:'simulado'}).select('*, analisis_lab(*)').single());
+    sb.from('pesajes_bascula').insert({origen:'simulado',placa:ve.placa,tipo:'entrada',peso_kg:peso,viaje_id:r.id}).then(()=>{});
+    const v=mapViaje(r);DB.viajes.push(v);bState={modo:'entrada',placa:'',mina:null,tipo:null,salidaId:null};BasculaSimulada.bajar();vBascula();
+    modal(`<h2>Viaje creado</h2><p class="mut">Imprime dos etiquetas: una para el conductor y otra para la bolsa de la muestra.</p>
+    <div class="ticket"><div class="qr">${qrSvg(v.id)}</div><dl class="kv" style="flex:1"><dt>Viaje</dt><dd>${esc(v.id)}</dd><dt>Placa</dt><dd>${esc(v.placa)}</dd><dt>Proveedor</dt><dd>${esc(P(v.prov).nombre)}</dd><dt>Tipo</dt><dd>${esc(T(v.tipoDecl).nombre)}</dd><dt>Peso entrada</dt><dd>${fKg(v.pe)}</dd></dl></div>
+    <div class="row" style="margin-top:12px"><button class="pri" data-close>Listo</button></div>`);
+  }catch(e){}finally{ocupado=false}
+}
+async function cerrarSalida(){
+  const v=DB.viajes.find(x=>x.id===bState.salidaId);if(!v||!Bascula.estable||Bascula.peso<=0||ocupado)return;
+  if(Bascula.peso>=v.pe){toast('El peso de salida no puede ser mayor o igual al de entrada');return}
+  ocupado=true;const peso=Bascula.peso;
+  try{await q(sb.from('viajes').update({peso_salida_kg:peso,hora_salida:new Date().toISOString()}).eq('id',v.id));
+    sb.from('pesajes_bascula').insert({origen:'simulado',placa:v.placa,tipo:'salida',peso_kg:peso,viaje_id:v.id}).then(()=>{});
+    v.ps=peso;bState.salidaId=null;BasculaSimulada.bajar();vBascula();toast(v.id+': peso neto '+fKg(neto(v)));
+  }catch(e){}finally{ocupado=false}
+}
+function formVehiculo(pl){
+  if(!DB.minas.length){toast('Primero registra proveedores y minas en Fichas');return}
+  modal(`<h2>Registrar vehículo</h2><form id="fV"><div class="f2">
+  <div><label>Placa</label><input name="placa" required value="${esc(pl||'')}" style="text-transform:uppercase"></div>
+  <div><label>Mina habitual</label><select name="mina">${DB.minas.map(m=>`<option value="${m.id}">${esc(m.nombre)} · ${esc(P(m.prov).nombre)}</option>`).join('')}</select></div>
+  <div><label>Clase</label><select name="clase"><option>Doble troque</option><option>Tractomula</option><option>Sencillo</option></select></div>
+  <div><label>Tara (kg)</label><input name="tara" type="number" required min="2000" value="12500"></div></div>
+  <div class="row" style="margin-top:12px"><button class="pri">Guardar</button><button type="button" data-close>Cancelar</button></div></form>`);
+}
+
+let labSel=null;
+function vLab(){
+  const pend=DB.viajes.filter(v=>!v.lab).slice().reverse(),v=labSel&&DB.viajes.find(x=>x.id===labSel);
+  $('#view').innerHTML=`<h2>Laboratorio</h2><div class="grid">
+  <div class="card"><h3>Muestras pendientes (${pend.length})</h3>
+   <label for="selLab">Escanear QR de la bolsa o elegir</label><select id="selLab"><option value="">Elige la muestra…</option>${pend.map(x=>`<option value="${esc(x.id)}" ${x.id===labSel?'selected':''}>${esc(x.id)} · ${esc(x.placa)} · ${esc(T(x.tipoDecl).nombre)}</option>`).join('')}</select>
+   ${v?`<dl class="kv" style="margin-top:12px"><dt>Proveedor</dt><dd>${esc(P(v.prov).nombre)}</dd><dt>Mina</dt><dd>${esc(M(v.mina).nombre)}</dd><dt>Declarado</dt><dd>${esc(T(v.tipoDecl).nombre)}</dd></dl>`:''}</div>
+  <div class="card">${v?`<h3>Resultados</h3><form id="fL"><div class="f2">
+   ${[['hum','Humedad %'],['cen','Cenizas %'],['mv','Materia volátil %'],['az','Azufre %'],['pc','Poder calorífico kcal/kg'],['fsi','FSI (hinchamiento)']].map(([k,l])=>`<div><label for="l_${k}">${l}</label><input id="l_${k}" name="${k}" type="number" step="any" ${k==='pc'?'':'required'}></div>`).join('')}</div>
+   <div class="row" style="margin-top:12px"><button type="button" id="simLab">Simular resultado del equipo</button><button class="pri">Guardar y evaluar</button></div></form>
+   <p class="demo">Especificación ${esc(v.tipoDecl)}: humedad ≤ ${T(v.tipoDecl).spec.hum} %, cenizas ≤ ${T(v.tipoDecl).spec.cen} %, azufre ≤ ${T(v.tipoDecl).spec.az} %${T(v.tipoDecl).spec.fsi?', FSI ≥ '+T(v.tipoDecl).spec.fsi:''}. El servidor calcula el resultado.</p>`:'<p class="mut">Elige una muestra para registrar sus resultados.</p>'}</div></div>`;
+}
+async function guardarLab(e){
+  e.preventDefault();const v=DB.viajes.find(x=>x.id===labSel);if(!v||ocupado)return;const f=new FormData(e.target),n=k=>{const x=f.get(k);return x===''?null:Number(x)};
+  ocupado=true;
+  try{const r=await q(sb.from('analisis_lab').insert({viaje_id:v.id,humedad:n('hum'),cenizas:n('cen'),volatiles:n('mv'),azufre:n('az'),poder_calorifico:n('pc')==null?null:Math.round(n('pc')),fsi:n('fsi')}).select().single());
+    v.lab=mapLab(r);
+    const msg=v.lab.sem==='R'?'Rechazado por calidad':v.lab.sem==='A'?'Aceptado con castigo de '+f1(v.lab.castigo)+' %':'Cumple la especificación';
+    modal(`<h2>${esc(v.id)}</h2><p style="font-size:18px">${semChip(v.lab)} ${esc(msg)}</p>${v.lab.tipoReal!==v.tipoDecl?`<div class="block" style="color:#a87400;border-color:var(--warn);background:#d99a0018">Se declaró ${esc(T(v.tipoDecl).nombre)} y el análisis indica ${esc(T(v.lab.tipoReal).nombre)}. Queda como alerta para el gerente.</div>`:''}<button class="pri" data-close>Listo</button>`);
+    labSel=null;vLab();
+  }catch(e){}finally{ocupado=false}
+}
+
+function vPatio(){
+  const pend=DB.viajes.filter(v=>!v.pila).slice().reverse();
+  $('#view').innerHTML=`<h2>Patio</h2><div class="grid">${DB.pilas.map(p=>{const vv=DB.viajes.filter(v=>v.pila===p.id&&v.ps!=null&&v.lab),t=vv.reduce((s,v)=>s+neto(v),0),w=k=>t?vv.reduce((s,v)=>s+v.lab[k]*neto(v),0)/t:0;
+   return`<div class="pila"><h3>${esc(p.nombre)}</h3><div style="font:800 28px 'Archivo Narrow'">${fT(t)}</div><div class="meter"><i style="width:${Math.min(100,t/1000/p.cap*100).toFixed(1)}%"></i></div>
+   <div class="mut" style="margin-top:6px">Capacidad ${p.cap.toLocaleString('es-CO')} t · cenizas ${f1(w('cen'))} % · volátiles ${f1(w('mv'))} % · azufre ${f1(w('az'))} % · FSI ${f1(w('fsi'))}</div></div>`}).join('')}</div>
+  <div class="card" style="margin-top:14px"><h3>Viajes sin pila asignada (${pend.length})</h3>${pend.length?`<table class="stack"><thead><tr><th>Viaje</th><th>Placa</th><th>Calidad</th><th>Pila sugerida</th><th>Acción</th></tr></thead><tbody>
+  ${pend.map(v=>{const tp=v.lab?(v.lab.sem==='R'?'TE':v.lab.tipoReal):v.tipoDecl,sug=(DB.pilas.find(p=>p.tipo===tp)||DB.pilas[0]||{}).id;
+   return`<tr><td>${esc(v.id)}</td><td>${esc(v.placa)}</td><td>${semChip(v.lab)}</td><td><select data-pila="${esc(v.id)}">${DB.pilas.map(p=>`<option value="${p.id}" ${p.id===sug?'selected':''}>${esc(p.nombre)}</option>`).join('')}</select></td><td><button class="pri" data-asig="${esc(v.id)}">Descargar aquí</button></td></tr>`}).join('')}</tbody></table>
+  <p class="demo">La pila sugerida sale del análisis de laboratorio; sin análisis, del tipo declarado.</p>`:'<p class="mut">Todo asignado.</p>'}</div>`;
+}
+
+let pagoR='7',pagoSel=null;
+function vPagos(){
+  const t=hoy(),desde=pagoR==='hoy'?t:addDays(t,pagoR==='7'?-6:-29),vs=DB.viajes.filter(v=>v.fecha>=desde&&v.fecha<=t&&v.lab&&v.ps!=null),pr={};
+  vs.forEach(v=>{const x=pr[v.prov]=pr[v.prov]||{n:0,kg:0,b:0,d:0,r:0};const val=valor(v);x.n++;x.kg+=neto(v);x.b+=val.bruto;x.d+=val.desc;if(v.lab.sem==='R')x.r++});
+  const tot=Object.values(pr).reduce((s,x)=>s+x.b-x.d,0),det=pagoSel?vs.filter(v=>v.prov===pagoSel):[];
+  $('#view').innerHTML=`<div class="row" style="justify-content:space-between;margin-bottom:12px"><h2 style="margin:0">Liquidación a proveedores: ${fCOP(tot)}</h2>
+  <div class="seg">${[['hoy','Hoy'],['7','7 días'],['30','30 días']].map(([k,l])=>`<button data-pr="${k}" class="${pagoR===k?'on':''}">${l}</button>`).join('')}</div></div>
+  <div class="card"><div class="scroll"><table class="stack"><thead><tr><th>Proveedor</th><th class="num">Viajes</th><th class="num">Toneladas</th><th class="num">Valor bruto</th><th class="num">Desc. calidad</th><th class="num">A pagar</th></tr></thead><tbody>
+  ${Object.entries(pr).sort((a,b)=>(b[1].b-b[1].d)-(a[1].b-a[1].d)).map(([id,x])=>`<tr class="click" data-pp="${esc(id)}"><td>${esc(P(id).nombre)}${x.r?` <span class="chip c-bad">${x.r} rechazo${x.r>1?'s':''}</span>`:''}</td><td class="num">${x.n}</td><td class="num">${fT(x.kg)}</td><td class="num">${fCOP(x.b)}</td><td class="num">${fCOP(x.d)}</td><td class="num"><b>${fCOP(x.b-x.d)}</b></td></tr>`).join('')||'<tr><td colspan="6" class="mut">Sin viajes liquidables.</td></tr>'}
+  </tbody></table></div><div class="row" style="margin-top:10px"><button id="cpCsv">Copiar para Excel</button></div>
+  <p class="demo">Solo entran viajes con peso neto y análisis. Precio por tonelada: ${DB.tipos.map(x=>esc(x.id)+' '+fCOP(x.precio)).join(' · ')}. Rechazos: descuento 100 %.</p></div>
+  ${pagoSel?`<div class="card"><h3>Detalle: ${esc(P(pagoSel).nombre)}</h3><div class="scroll"><table class="stack"><thead><tr><th>Viaje</th><th>Fecha</th><th>Tipo real</th><th class="num">Neto</th><th>Calidad</th><th class="num">A pagar</th></tr></thead><tbody>
+  ${det.map(v=>`<tr class="click" data-v="${esc(v.id)}"><td>${esc(v.id)}</td><td>${esc(v.fecha)}</td><td>${esc(v.lab.tipoReal)}</td><td class="num">${fT(neto(v))}</td><td>${semChip(v.lab)}</td><td class="num">${fCOP(valor(v).neto)}</td></tr>`).join('')}</tbody></table></div></div>`:''}`;
+  $('#cpCsv').onclick=()=>{const rows=[['Proveedor','NIT','Viajes','Toneladas','Valor bruto','Descuento','A pagar']].concat(Object.entries(pr).map(([id,x])=>[P(id).nombre,P(id).nit,x.n,(x.kg/1000).toFixed(2),Math.round(x.b),Math.round(x.d),Math.round(x.b-x.d)]));
+    navigator.clipboard.writeText(rows.map(r=>r.join('\t')).join('\n')).then(()=>toast('Copiado: pégalo en Excel'),()=>toast('No se pudo copiar'))};
+}
+
+function vMaestros(){
+  const vence=d=>{const n=diasHasta(d);return n<0?'<span class="chip c-bad">Vencido</span>':n<=30?'<span class="chip c-warn">'+n+' días</span>':'<span class="chip c-ok">Vigente</span>'};
+  const puede=['admin','gerente'].includes(YO.rol);
+  $('#view').innerHTML=`<h2>Fichas maestras</h2><p class="mut" style="margin-top:-6px">Se llenan una sola vez; cada viaje toma estos datos automáticamente.${puede?'':' Solo el administrador o el gerente pueden editarlas.'}</p>
+  <details class="card" open><summary>Proveedores (${DB.proveedores.length})</summary><div class="scroll"><table class="stack"><thead><tr><th>Proveedor</th><th>NIT</th><th>RUCOM</th><th>RUCOM vence</th><th>Estado</th></tr></thead><tbody>
+  ${DB.proveedores.map(p=>`<tr><td>${esc(p.nombre)}</td><td>${esc(p.nit)}</td><td>${esc(p.rucom)}</td><td><input type="date" data-rv="${p.id}" value="${esc(p.rucomVence)}" ${puede?'':'disabled'}></td><td>${vence(p.rucomVence)}</td></tr>`).join('')||'<tr><td colspan="5" class="mut">Sin proveedores.</td></tr>'}</tbody></table></div>
+  ${puede?`<form id="fP" class="f2" style="margin-top:10px"><input name="nombre" placeholder="Nombre o razón social" required><input name="nit" placeholder="NIT o cédula" required><input name="rucom" placeholder="RUCOM" required><input name="vence" type="date" required aria-label="RUCOM vence"><button class="dark">Agregar proveedor</button></form>`:''}</details>
+  <details class="card"><summary>Minas y títulos (${DB.minas.length})</summary><div class="scroll"><table class="stack"><thead><tr><th>Mina</th><th>Proveedor</th><th>Título</th><th>Municipio</th><th>Tipos</th><th>Título vence</th><th>Estado</th></tr></thead><tbody>
+  ${DB.minas.map(m=>`<tr><td>${esc(m.nombre)}</td><td>${esc(P(m.prov).nombre)}</td><td>${esc(m.titulo)}</td><td>${esc(m.municipio)}</td><td>${m.tipos.map(t=>t===m.def?'<b>'+esc(t)+'</b>':esc(t)).join(', ')}</td><td><input type="date" data-tv="${m.id}" value="${esc(m.tituloVence)}" ${puede?'':'disabled'}></td><td>${vence(m.tituloVence)}</td></tr>`).join('')||'<tr><td colspan="7" class="mut">Sin minas.</td></tr>'}</tbody></table></div>
+  ${puede&&DB.proveedores.length?`<form id="fM" class="f2" style="margin-top:10px"><input name="nombre" placeholder="Nombre de la mina" required><select name="prov">${DB.proveedores.map(p=>`<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select><input name="titulo" placeholder="Título minero" required><input name="municipio" placeholder="Municipio" required>
+  <fieldset style="border:1px solid var(--line);border-radius:10px;padding:8px"><legend class="mut">Tipos que produce</legend>${DB.tipos.map(t=>`<label style="display:inline-flex;gap:6px;margin-right:10px;color:var(--ink)"><input type="checkbox" name="tipos" value="${t.id}" style="width:auto;min-height:0"> ${esc(t.id)}</label>`).join('')}</fieldset>
+  <select name="def">${DB.tipos.map(t=>`<option value="${t.id}">Tipo habitual: ${esc(t.nombre)}</option>`).join('')}</select><input name="vence" type="date" required aria-label="Título vence"><button class="dark">Agregar mina</button></form>`:''}<p class="demo">En negrita, el tipo que se propone por defecto en la báscula.</p></details>
+  <details class="card"><summary>Vehículos (${DB.vehiculos.length})</summary><div class="scroll"><table class="stack"><thead><tr><th>Placa</th><th>Clase</th><th class="num">Tara</th><th>Proveedor</th><th>Mina habitual</th><th>QR</th></tr></thead><tbody>
+  ${DB.vehiculos.map(v=>`<tr><td><b>${esc(v.placa)}</b></td><td>${esc(v.clase)}</td><td class="num">${fKg(v.tara)}</td><td>${esc(P(v.prov).nombre)}</td><td>${esc(M(v.mina).nombre)}</td><td><button data-qrv="${esc(v.placa)}">Ver sticker</button></td></tr>`).join('')||'<tr><td colspan="6" class="mut">Sin vehículos.</td></tr>'}</tbody></table></div>
+  <div class="row" style="margin-top:10px"><button class="dark" id="addV">Agregar vehículo</button></div></details>
+  <details class="card"><summary>Tipos de carbón, especificación y precio</summary><div class="scroll"><table><thead><tr><th>Tipo</th><th class="num">Precio $/t</th><th class="num">Humedad máx.</th><th class="num">Cenizas máx.</th><th class="num">Azufre máx.</th><th class="num">FSI mín.</th></tr></thead><tbody>
+  ${DB.tipos.map(t=>`<tr><td>${esc(t.nombre)}</td>${[['precio_ton',t.precio],['humedad_max',t.spec.hum],['cenizas_max',t.spec.cen],['azufre_max',t.spec.az],['fsi_min',t.spec.fsi]].map(([k,v])=>`<td><input type="number" step="any" data-tp="${t.id}" data-k="${k}" value="${v}" style="min-width:90px;text-align:right" ${puede?'':'disabled'}></td>`).join('')}</tr>`).join('')}</tbody></table></div>
+  <p class="demo">Valores iniciales de prueba: cámbialos por los reales. Los castigos y rechazos los calcula el servidor con estas especificaciones.</p></details>
+  ${puede?`<details class="card"><summary>Meta y pruebas</summary><div class="f2"><div><label for="inMeta">Meta diaria (toneladas)</label><input id="inMeta" type="number" value="${DB.meta}"></div></div>
+  <div class="row" style="margin-top:12px">${DB.proveedores.length?'':'<button id="seed">Cargar fichas de prueba</button>'}<button id="simDia">Simular 20 viajes de hoy</button></div>
+  <p class="demo">Las fichas de prueba llevan "(prueba)" en el nombre para borrarlas fácilmente antes de arrancar en real.</p></details>`:''}`;
+}
+
+/* ============ Datos de prueba en la base real ============ */
+async function seedFichas(){
+  if(DB.proveedores.length){toast('Ya hay proveedores registrados');return}
+  ocupado=true;cargando('Cargando fichas de prueba…');const t=hoy();
+  try{
+    const prov=await q(sb.from('proveedores').insert([
+      ['Carbones del Alto Chicamocha (prueba)','901234567-1',240],['Minera San Cayetano (prueba)','900876111-4',18],['Coquizables La Esperanza (prueba)','901555320-8',400],
+      ['Carbones Tópaga (prueba)','800432900-2',150],['Mineros de Lenguazaque (prueba)','900111222-5',300],['Minas El Tunal (prueba)','901999004-0',-6]
+    ].map(([n,nit,d],i)=>({nombre:n,nit,rucom:'RUCOM-PRUEBA-'+(i+1),rucom_vence:addDays(t,d)}))).select());
+    const pid=i=>prov[i].id;
+    const mn=await q(sb.from('minas').insert([
+      [0,'Mina La Chapa','FHM-081','Socha',900,['MV','BV'],'MV'],[0,'Mina El Mortiño','GCL-152','Socotá',1200,['BV'],'BV'],[1,'Mina San Cayetano','ECJ-091','Samacá',25,['AV','TE'],'AV'],
+      [2,'Mina La Esperanza','HJL-207','Guachetá',700,['MV','AV'],'MV'],[3,'Mina Las Brisas','DKO-114','Tópaga',500,['MV'],'MV'],[4,'Mina El Volcán','IGQ-330','Lenguazaque',800,['AV','MV'],'AV'],
+      [4,'Mina Santa Bárbara','IGQ-331','Cucunubá',650,['AV'],'AV'],[5,'Mina El Tunal','BJF-045','Tasco',300,['BV','MV'],'BV']
+    ].map(([p,n,ti,mu,d,tp,df])=>({proveedor_id:pid(p),nombre:n,titulo:ti,municipio:mu,departamento:mu==='Guachetá'||mu==='Lenguazaque'||mu==='Cucunubá'?'Cundinamarca':'Boyacá',titulo_vence:addDays(t,d),tipos:tp,tipo_defecto:df}))).select());
+    const vehs=[['TSK412',0,12400,'Doble troque'],['TSK877',0,12650,'Doble troque'],['SXT220',0,15600,'Tractomula'],['BXK301',1,12300,'Doble troque'],['UAB118',2,12800,'Doble troque'],['UAB560',2,12550,'Doble troque'],
+      ['GHP904',3,15400,'Tractomula'],['GHP317',3,12450,'Doble troque'],['WDE233',4,12700,'Doble troque'],['WDE781',4,15800,'Tractomula'],['LNZ045',5,12600,'Doble troque'],['LNZ812',5,12350,'Doble troque'],
+      ['CCB509',6,12500,'Doble troque'],['TAS119',7,12900,'Doble troque'],['SOG622',1,15550,'Tractomula'],['BYC330',3,12750,'Doble troque']];
+    await q(sb.from('vehiculos').insert(vehs.map(([pl,mi,ta,cl])=>({placa:pl,proveedor_id:mn[mi].proveedor_id,mina_id:mn[mi].id,tara_kg:ta,clase:cl}))));
+    await cargarMaestros();toast('Fichas de prueba cargadas');
+  }catch(e){}finally{ocupado=false;render()}
+}
+async function simularDia(n){
+  const ok=DB.vehiculos.filter(v=>{const m=M(v.mina);return!bloqueo(v.prov,v.mina).length&&m.tipos.length});
+  if(!ok.length){toast('No hay vehículos con documentos vigentes');return}
+  ocupado=true;cargando('Simulando '+n+' viajes…');
+  try{
+    const ahora=new Date(),fin=Math.max(ahora.getHours()+ahora.getMinutes()/60,7),horas=Array.from({length:n},()=>6+rnd()*(fin-6)).sort((a,b)=>a-b);
+    const filas=[],labs=[];
+    horas.forEach((h,i)=>{
+      const v=pick(ok),m=M(v.mina),decl=rnd()<.8&&m.def?m.def:pick(m.tipos),real=rnd()<.9?decl:pick(['BV','MV','AV','TE']);
+      const carga=v.clase==='Tractomula'?30000+rnd()*4200:16200+rnd()*3200,pe=Math.round((v.tara+carga)/10)*10,ps=Math.round((v.tara+(rnd()*2-1)*90)/10)*10;
+      const d=new Date();d.setHours(Math.floor(h),Math.floor((h%1)*60),0,0);const resta=n-i,lab=labSimulado(real),ev=evaluar(lab);
+      const conSalida=resta>1,conLab=resta>3,conPila=resta>4;
+      filas.push({placa:v.placa,proveedor_id:v.prov,mina_id:m.id,tipo_declarado:decl,peso_entrada_kg:pe,peso_salida_kg:conSalida?ps:null,hora_entrada:d.toISOString(),hora_salida:conSalida?new Date(d.getTime()+40*60000).toISOString():null,
+        fecha:hoy(),pila_id:conPila?((DB.pilas.find(p=>p.tipo===(ev.sem==='R'?'TE':ev.tipoReal))||DB.pilas[0]||{}).id||null):null,certificado_origen:'CO-'+Math.floor(100000+rnd()*899999),origen_pesaje:'simulado'});
+      labs.push(conLab?lab:null);
+    });
+    const ins=await q(sb.from('viajes').insert(filas).select('id'));
+    const L=ins.map((r,i)=>labs[i]&&{viaje_id:r.id,humedad:labs[i].hum,cenizas:labs[i].cen,volatiles:labs[i].mv,azufre:labs[i].az,poder_calorifico:labs[i].pc,fsi:labs[i].fsi}).filter(Boolean);
+    if(L.length)await q(sb.from('analisis_lab').insert(L));
+    await cargarViajes();toast(n+' viajes simulados');location.hash='#inicio';
+  }catch(e){}finally{ocupado=false;render()}
+}
+
+/* ============ Sesión, roles y navegación ============ */
+const vistas={inicio:vInicio,bascula:vBascula,laboratorio:vLab,patio:vPatio,pagos:vPagos,maestros:vMaestros};
+const PERMISOS={admin:['inicio','bascula','laboratorio','patio','pagos','maestros'],gerente:['inicio','bascula','laboratorio','patio','pagos','maestros'],
+  bascula:['bascula','inicio','maestros'],laboratorio:['laboratorio','inicio'],patio:['patio','inicio'],contabilidad:['pagos','inicio'],proveedor:['inicio']};
+const permitidas=()=>YO?PERMISOS[YO.rol]||[]:[];
+const vistaActual=()=>{const k=(location.hash||'').slice(1),p=permitidas();return p.includes(k)?k:p[0]};
+function render(){
+  if(!YO)return vLogin();
+  const k=vistaActual(),p=permitidas();
+  document.querySelectorAll('#tabs a').forEach(a=>{const h=a.getAttribute('href').slice(1);a.style.display=p.includes(h)?'':'none';a.classList.toggle('on',h===k)});
+  if(!k){$('#view').innerHTML='<div class="card"><p>Tu usuario no tiene un rol asignado. Pide al administrador que lo configure.</p></div>';return}
+  vistas[k]();
+}
+function vLogin(){
+  document.querySelectorAll('#tabs a').forEach(a=>a.style.display='none');
+  $('#view').innerHTML=`<div class="card" style="max-width:420px;margin:8vh auto"><h2>Ingresar</h2><p class="mut">Usa el correo y la contraseña que te asignó el administrador.</p>
+  <form id="fLogin"><label for="lgE">Correo</label><input id="lgE" name="email" type="email" autocomplete="username" required>
+  <label for="lgP" style="margin-top:10px">Contraseña</label><input id="lgP" name="pass" type="password" autocomplete="current-password" required>
+  <button class="pri" style="width:100%;margin-top:14px">Ingresar</button></form></div>`;
+}
+async function iniciarSesion(){
+  const{data:{session}}=await sb.auth.getSession();
+  if(!session){YO=null;render();return}
+  cargando();
+  try{
+    const pf=await q(sb.from('perfiles').select('*').eq('id',session.user.id).maybeSingle());
+    if(!pf){$('#view').innerHTML=`<div class="card"><h3>Usuario sin perfil</h3><p>Ingresaste como ${esc(session.user.email)}, pero este usuario no tiene un rol asignado en la tabla <b>perfiles</b>.</p><button id="salir">Salir</button></div>`;return}
+    YO={...pf,email:session.user.email};
+    await Promise.all([cargarMaestros(),cargarViajes()]);suscribir();
+    let b=$('#btnSalir');if(!b){b=document.createElement('button');b.id='btnSalir';b.textContent='Salir';b.style.cssText='margin-left:8px;min-height:36px;background:transparent;color:#d8dadd;border-color:#ffffff33';$('header .wrap').appendChild(b)}
+    b.title=YO.nombre+' · '+YO.rol;render();
+  }catch(e){$('#view').innerHTML='<div class="card"><p>No se pudo cargar la información. Revisa tu conexión y recarga la página.</p></div>'}
+}
+
+/* ============ Eventos ============ */
+window.addEventListener('hashchange',()=>{window.scrollTo(0,0);render()});
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('button,[data-v],[data-pp]');if(!b)return;const d=b.dataset;
+  if(b.id==='salir'||b.id==='btnSalir'){await sb.auth.signOut();location.reload();return}
+  if(d.r){rango=d.r;vInicio()}
+  else if(b.id==='btnWa')resumenWa();
+  else if(d.v)fichaViaje(d.v);
+  else if(d.m){bState.modo=d.m;bState.salidaId=null;BasculaSimulada.bajar();vBascula()}
+  else if(b.id==='btnPl')identificar($('#inPl').value);
+  else if(b.id==='simLl'){
+    if(bState.modo==='salida'){const dentro=DB.viajes.filter(v=>v.ps==null&&V(v.placa));if(!dentro.length){toast('No hay camiones dentro');return}const v=pick(dentro);bState.salidaId=v.id;BasculaSimulada.subir(Math.round((V(v.placa).tara+(rnd()*2-1)*80)/10)*10);vBascula()}
+    else{if(!DB.vehiculos.length){toast('No hay vehículos registrados. Ve a Fichas.');return}const libres=DB.vehiculos.filter(v=>!DB.viajes.some(x=>x.ps==null&&x.placa===v.placa));identificar(pick(libres.length?libres:DB.vehiculos).placa)}}
+  else if(b.id==='simBaj')BasculaSimulada.bajar();
+  else if(d.tipo){bState.tipo=d.tipo;bState.cert=($('#inCert')||{}).value||'';vBascula()}
+  else if(b.id==='capE')crearViaje();
+  else if(b.id==='capS')cerrarSalida();
+  else if(b.id==='regV')formVehiculo(bState.placa);
+  else if(b.id==='addV')formVehiculo('');
+  else if(b.id==='simLab'){const v=DB.viajes.find(x=>x.id===labSel),l=labSimulado(rnd()<.85?v.tipoDecl:pick(['BV','MV','AV','TE']));for(const k in l)$('#l_'+k).value=l[k]}
+  else if(d.asig){if(ocupado)return;const v=DB.viajes.find(x=>x.id===d.asig),pila=document.querySelector('select[data-pila="'+d.asig+'"]').value;ocupado=true;
+    try{await q(sb.from('viajes').update({pila_id:pila}).eq('id',v.id));v.pila=pila;toast(v.id+' descargado en '+PI(pila).nombre);vPatio()}catch(e){}finally{ocupado=false}}
+  else if(d.pr){pagoR=d.pr;pagoSel=null;vPagos()}
+  else if(d.pp){pagoSel=d.pp;vPagos()}
+  else if(d.qrv){const v=V(d.qrv);modal(`<h2>Sticker del camión ${esc(v.placa)}</h2><p class="mut">Se pega en el parabrisas. Sirve para todos los viajes de este camión.</p><div class="ticket"><div class="qr">${qrSvg('VEH:'+v.placa)}</div><dl class="kv" style="flex:1"><dt>Placa</dt><dd>${esc(v.placa)}</dd><dt>Proveedor</dt><dd>${esc(P(v.prov).nombre)}</dd><dt>Mina</dt><dd>${esc(M(v.mina).nombre)}</dd></dl></div><button class="pri" data-close style="margin-top:12px">Cerrar</button>`)}
+  else if(b.id==='seed'&&!ocupado)seedFichas();
+  else if(b.id==='simDia'&&!ocupado)simularDia(20);
+});
+document.addEventListener('change',async e=>{
+  const t=e.target,d=t.dataset;
+  try{
+    if(t.id==='selMina'){bState.mina=t.value;bState.tipo=null;vBascula()}
+    else if(t.id==='selSal'){bState.salidaId=t.value||null;const v=DB.viajes.find(x=>x.id===t.value);if(v&&V(v.placa))BasculaSimulada.subir(Math.round((V(v.placa).tara+(rnd()*2-1)*80)/10)*10);vBascula()}
+    else if(t.id==='selLab'){labSel=t.value||null;vLab()}
+    else if(d.rv){await q(sb.from('proveedores').update({rucom_vence:t.value}).eq('id',d.rv));P(d.rv).rucomVence=t.value;toast('Fecha actualizada');vMaestros()}
+    else if(d.tv){await q(sb.from('minas').update({titulo_vence:t.value}).eq('id',d.tv));M(d.tv).tituloVence=t.value;toast('Fecha actualizada');vMaestros()}
+    else if(d.tp){await q(sb.from('tipos_carbon').update({[d.k]:Number(t.value)}).eq('id',d.tp));await cargarMaestros();toast('Guardado')}
+    else if(t.id==='inMeta'){const v=Math.max(1,Number(t.value)||1);await q(sb.from('configuracion').upsert({clave:'meta_diaria_t',valor:v}));DB.meta=v;toast('Meta guardada')}
+  }catch(err){}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='inPl'){e.preventDefault();identificar(e.target.value)}if(e.key==='Escape')cerrar()});
+document.addEventListener('submit',async e=>{
+  const f=e.target;e.preventDefault();if(ocupado)return;
+  if(f.id==='fL')return guardarLab(e);
+  const x=new FormData(f),btn=f.querySelector('button.pri,button.dark');if(btn)btn.disabled=true;ocupado=true;
+  try{
+    if(f.id==='fLogin'){const{error}=await sb.auth.signInWithPassword({email:String(x.get('email')).trim(),password:String(x.get('pass'))});if(error){toast(error.message==='Invalid login credentials'?'Correo o contraseña incorrectos':error.message);return}ocupado=false;await iniciarSesion();return}
+    if(f.id==='fP'){await q(sb.from('proveedores').insert({nombre:x.get('nombre'),nit:x.get('nit'),rucom:x.get('rucom'),rucom_vence:x.get('vence')}));await cargarMaestros();toast('Proveedor agregado');vMaestros()}
+    if(f.id==='fM'){const tipos=x.getAll('tipos');let def=String(x.get('def'));if(!tipos.includes(def))tipos.push(def);
+      await q(sb.from('minas').insert({proveedor_id:x.get('prov'),nombre:x.get('nombre'),titulo:x.get('titulo'),municipio:x.get('municipio'),titulo_vence:x.get('vence'),tipos,tipo_defecto:def}));await cargarMaestros();toast('Mina agregada');vMaestros()}
+    if(f.id==='fV'){const placa=String(x.get('placa')).toUpperCase().replace(/[^A-Z0-9]/g,'');if(V(placa)){toast('Esa placa ya existe');return}const mi=M(x.get('mina'));
+      await q(sb.from('vehiculos').insert({placa,proveedor_id:mi.prov,mina_id:mi.id,tara_kg:Number(x.get('tara')),clase:String(x.get('clase'))}));await cargarMaestros();cerrar();toast('Vehículo '+placa+' registrado');
+      ocupado=false;if(vistaActual()==='bascula')identificar(placa);else render()}
+  }catch(err){}finally{ocupado=false;if(btn&&document.body.contains(btn))btn.disabled=false}
+});
+sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_OUT'){YO=null;render()}});
+iniciarSesion();
+}

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Acopio de Carbón</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&family=Archivo+Narrow:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: herramienta de patio, directa, legible bajo el sol y en el celular
+   IDEA: el tiquete de báscula y el indicador de peso de siete segmentos
+   PICTURE: el indicador de peso en vivo y las barras de toneladas del día
+   COLOUR and TYPE: carbón #1c1e21, coque incandescente #e8572a, blanco; Archivo
+   LAYOUT: barra superior oscura, contenido en una columna, navegación inferior en el celular */
+:root{color-scheme:light dark;--bg:light-dark(#f4f3f1,#121315);--card:light-dark(#fff,#1c1e21);--ink:light-dark(#17191c,#eceae6);--mut:light-dark(#62666c,#9a9ea5);--line:light-dark(#e2e0dc,#2c2f33);--coal:#1c1e21;--ember:#e8572a;--ok:#1f9d55;--warn:#d99a00;--bad:#d1342f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip;padding-bottom:84px}
+h1,h2,h3{font-family:'Archivo Narrow',Archivo,sans-serif;line-height:1.1;margin:0;text-wrap:balance}
+h2{font-size:22px;margin-bottom:12px}h3{font-size:17px;margin-bottom:8px}
+button,input,select{font:inherit;font-size:16px}
+button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 16px;cursor:pointer;font-weight:600}
+button.pri{background:var(--ember);border-color:var(--ember);color:#fff}button.dark{background:var(--coal);color:#fff;border-color:var(--coal)}
+button:disabled{opacity:.4;cursor:not-allowed}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--ember);outline-offset:2px}
+input,select{min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--card);color:var(--ink);width:100%}
+label{font-size:14px;color:var(--mut);display:block;margin-bottom:4px}
+.wrap{max-width:1240px;margin:0 auto;padding:16px max(3vw,14px)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.mut{color:var(--mut);font-size:14px}.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.chip{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:600;white-space:nowrap}
+.c-ok{background:#1f9d5522;color:var(--ok)}.c-warn{background:#d99a0026;color:#a87400}.c-bad{background:#d1342f22;color:var(--bad)}.c-n{background:#8882;color:var(--mut)}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{font-size:13px;color:var(--mut);font-weight:600}
+tr.click{cursor:pointer}tr.click:hover{background:#8881}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mut);font-size:12px}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+header{background:var(--coal);color:#fff}
+header .wrap{display:flex;align-items:center;gap:14px;padding-block:12px}
+.logo{font:800 22px 'Archivo Narrow',sans-serif;letter-spacing:.2px}.logo b{color:var(--ember);font-size:26px}
+.sub{font-size:13px;color:#b9bcc1}
+nav.tabs{display:flex;gap:4px;margin-left:auto}
+nav.tabs a{color:#d8dadd;text-decoration:none;padding:10px 12px;border-radius:10px;font-weight:600;font-size:15px;white-space:nowrap}
+nav.tabs a.on{background:#ffffff1a;color:#fff;box-shadow:inset 0 -3px 0 var(--ember)}
+@media(max-width:860px){nav.tabs{position:fixed;bottom:0;left:0;right:0;background:var(--coal);margin:0;justify-content:space-around;padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:20;gap:0}nav.tabs a{font-size:12px;padding:8px 6px;text-align:center}}
+</style>
+<header><div class="wrap">
+  <div><div class="logo">Acopio <b>·</b> Carbón</div><div class="sub">Recepción de carbón metalúrgico</div></div>
+  <nav class="tabs" id="tabs">
+    <a href="#inicio">Gerente</a><a href="#bascula">Báscula</a><a href="#laboratorio">Laboratorio</a><a href="#patio">Patio</a><a href="#pagos">Pagos</a><a href="#maestros">Fichas</a>
+  </nav>
+</div></header>
+
+<style>
+.kpis{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));margin-bottom:14px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.kpi .v{font:800 clamp(28px,5vw,40px)/1 'Archivo Narrow',sans-serif;font-variant-numeric:tabular-nums}
+.kpi .l{font-size:14px;color:var(--mut)}.kpi .d{font-size:13px;margin-top:4px}
+.kpi.hero{background:var(--coal);color:#fff;border-color:var(--coal)}.kpi.hero .l{color:#b9bcc1}
+.meter{height:10px;background:#8883;border-radius:99px;overflow:hidden;margin-top:10px}.meter i{display:block;height:100%;background:var(--ember);border-radius:99px}
+.bars .b{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 5.5em;gap:8px;align-items:center;margin:6px 0;font-size:14px}
+.bars .b span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bars .t{height:18px;background:#8882;border-radius:6px;overflow:hidden}.bars .t i{display:block;height:100%;background:var(--ember);border-radius:6px}
+.hours{display:flex;align-items:flex-end;gap:3px;height:110px;padding-top:8px}
+.hours div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;font-size:11px;color:var(--mut);height:100%}
+.hours i{display:block;width:100%;background:var(--coal);border-radius:4px 4px 0 0;min-height:2px}
+:root[data-theme=dark] .hours i{background:#c9ccd1}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .hours i{background:#c9ccd1}}
+.alert{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}.alert:last-child{border:0}
+.dot{width:10px;height:10px;border-radius:50%;flex:none;margin-top:6px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-height:40px}.seg button.on{background:var(--coal);color:#fff}
+</style>
+<main class="wrap" id="view"></main>
+
+<style>
+#modal{position:fixed;inset:0;background:#0008;display:none;align-items:flex-end;justify-content:center;z-index:50;padding:12px}
+#modal.on{display:flex}
+#modal .box{background:var(--card);color:var(--ink);border-radius:16px;max-width:640px;width:100%;max-height:88vh;overflow:auto;padding:18px}
+@media(min-width:700px){#modal{align-items:center}}
+.ticket{border:2px dashed var(--line);border-radius:12px;padding:14px;display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.qr svg{width:150px;height:150px;background:#fff;border-radius:8px}
+.kv{display:grid;grid-template-columns:minmax(0,10em) minmax(0,1fr);gap:4px 10px;font-size:15px}.kv dt{color:var(--mut)}.kv dd{margin:0;font-weight:600}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;background:var(--coal);color:#fff;padding:10px 16px;border-radius:10px;z-index:60;font-size:15px;max-width:92vw}
+</style>
+<div id="modal" role="dialog" aria-modal="true"><div class="box" id="mbox"></div></div>
+
+<style>
+.ind{background:#0d0f0c;border-radius:14px;padding:16px;color:#ff7a3d;border:3px solid #2a2d31}
+.ind .w{font:700 clamp(44px,11vw,76px)/1 'Archivo Narrow',monospace;font-variant-numeric:tabular-nums;text-align:right;letter-spacing:2px;text-shadow:0 0 18px #ff5a1f66}
+.ind .st{display:flex;justify-content:space-between;font-size:13px;color:#9aa;margin-top:8px}
+.led{display:inline-block;width:10px;height:10px;border-radius:50%;background:#444;margin-right:6px;vertical-align:middle}.led.on{background:#3ddc6b;box-shadow:0 0 8px #3ddc6b}.led.mv{background:#ffb400}
+.tipos{display:flex;gap:8px;flex-wrap:wrap}.tipos button.on{background:var(--ember);color:#fff;border-color:var(--ember)}
+.block{background:#d1342f18;border:1px solid var(--bad);color:var(--bad);border-radius:10px;padding:10px;font-weight:600;margin:10px 0}
+.pila{border:1px solid var(--line);border-radius:12px;padding:12px}
+.f2{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr))}
+details.card summary{cursor:pointer;font:700 18px 'Archivo Narrow',sans-serif;min-height:32px}
+.demo{font-size:12px;color:var(--mut);margin-top:6px}
+</style>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

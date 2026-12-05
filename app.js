@@ -284,7 +284,7 @@ function vPagos(){
 
 function vMaestros(){
   const vence=d=>{const n=diasHasta(d);return n<0?'<span class="chip c-bad">Vencido</span>':n<=30?'<span class="chip c-warn">'+n+' días</span>':'<span class="chip c-ok">Vigente</span>'};
-  const puede=['admin','gerente','superadmin'].includes(YO.rol);
+  const puede=['admin','gerente'].includes(rolAc());
   $('#view').innerHTML=`<h2>Fichas maestras</h2><p class="mut" style="margin-top:-6px">Se llenan una sola vez; cada viaje toma estos datos automáticamente.${puede?'':' Solo el administrador o el gerente pueden editarlas.'}</p>
   <details class="card" open><summary>Proveedores (${DB.proveedores.length})</summary><div class="scroll"><table class="stack"><thead><tr><th>Proveedor</th><th>NIT</th><th>RUCOM</th><th>RUCOM vence</th><th>Estado</th></tr></thead><tbody>
   ${DB.proveedores.map(p=>`<tr><td>${esc(p.nombre)}</td><td>${esc(p.nit)}</td><td>${esc(p.rucom)}</td><td><input type="date" data-rv="${p.id}" value="${esc(p.rucomVence)}" ${puede?'':'disabled'}></td><td>${vence(p.rucomVence)}</td></tr>`).join('')||'<tr><td colspan="5" class="mut">Sin proveedores.</td></tr>'}</tbody></table></div>
@@ -301,7 +301,7 @@ function vMaestros(){
   ${DB.tipos.map(t=>`<tr><td>${esc(t.nombre)}</td>${[['precio_ton',t.precio],['humedad_max',t.spec.hum],['cenizas_max',t.spec.cen],['azufre_max',t.spec.az],['fsi_min',t.spec.fsi]].map(([k,v])=>`<td><input type="number" step="any" data-tp="${t.id}" data-k="${k}" value="${v}" style="min-width:90px;text-align:right" ${puede?'':'disabled'}></td>`).join('')}</tr>`).join('')}</tbody></table></div>
   <p class="demo">Valores iniciales de prueba: cámbialos por los reales. Los castigos y rechazos los calcula el servidor con estas especificaciones.</p></details>
   ${puede?`<details class="card"><summary>Meta y pruebas</summary><div class="f2"><div><label for="inMeta">Meta diaria (toneladas)</label><input id="inMeta" type="number" value="${DB.meta}"></div></div>
-  <div class="row" style="margin-top:12px">${DB.proveedores.length?'':'<button id="seed">Cargar fichas de prueba</button>'}<button id="simDia">Simular 20 viajes de hoy</button>${['admin','superadmin'].includes(YO.rol)?'<button id="borrarDatos" style="color:var(--bad)">Borrar datos de este acopio</button>':''}</div>
+  <div class="row" style="margin-top:12px">${DB.proveedores.length?'':'<button id="seed">Cargar fichas de prueba</button>'}<button id="simDia">Simular 20 viajes de hoy</button>${rolAc()==='admin'?'<button id="borrarDatos" style="color:var(--bad)">Borrar datos de este acopio</button>':''}</div>
   <p class="demo">Las fichas de prueba llevan "(prueba)" en el nombre. "Borrar datos" elimina viajes, análisis, proveedores, minas y vehículos de este acopio; conserva usuarios, pilas, precios y especificaciones.</p></details>`:''}`;
 }
 
@@ -352,25 +352,31 @@ async function simularDia(n){
 
 /* ============ Sesión, roles y navegación ============ */
 const ROLES={admin:'Administrador del acopio',gerente:'Gerente',bascula:'Báscula',laboratorio:'Laboratorio',patio:'Patio',contabilidad:'Contabilidad'};
-const vistas={inicio:vInicio,bascula:vBascula,laboratorio:vLab,patio:vPatio,pagos:vPagos,maestros:vMaestros,usuarios:vUsuarios,acopios:vAcopios};
-const PERMISOS={superadmin:['inicio','bascula','laboratorio','patio','pagos','maestros','usuarios','acopios'],admin:['inicio','bascula','laboratorio','patio','pagos','maestros','usuarios'],
-  gerente:['inicio','pagos','maestros'],bascula:['bascula','inicio'],laboratorio:['laboratorio','inicio'],patio:['patio','inicio'],contabilidad:['pagos','inicio']};
+const ROLES_EMP={admin_empresa:'Administrador de la empresa',gerente_empresa:'Gerente de la empresa'};
+const nombreRol=r=>r==='superadmin'?'Superadministrador':ROLES[r]||ROLES_EMP[r]||'Sin rol';
+const esEmpresa=()=>YO&&(YO.rol==='admin_empresa'||YO.rol==='gerente_empresa');
+// Rol con el que se actúa dentro del acopio abierto (igual que en la base de datos)
+const rolAc=()=>!YO?null:YO.rol==='superadmin'?'admin':YO.rol==='admin_empresa'?'admin':YO.rol==='gerente_empresa'?'gerente':YO.rol;
+const vistas={empresa:vEmpresa,inicio:vInicio,bascula:vBascula,laboratorio:vLab,patio:vPatio,pagos:vPagos,maestros:vMaestros,usuarios:vUsuarios,acopios:vAcopios};
+const PERMISOS={superadmin:['inicio','bascula','laboratorio','patio','pagos','maestros','usuarios','empresa','acopios'],
+  admin_empresa:['empresa','inicio','bascula','laboratorio','patio','pagos','maestros','usuarios'],gerente_empresa:['empresa','inicio','pagos','maestros','usuarios'],
+  admin:['inicio','bascula','laboratorio','patio','pagos','maestros','usuarios'],gerente:['inicio','pagos','maestros'],bascula:['bascula','inicio'],laboratorio:['laboratorio','inicio'],patio:['patio','inicio'],contabilidad:['pagos','inicio']};
 const permitidas=()=>{if(!YO)return[];const p=PERMISOS[YO.rol]||[];return AC?p:p.filter(k=>k==='acopios')};
 const vistaActual=()=>{const k=(location.hash||'').slice(1),p=permitidas();return p.includes(k)?k:p[0]};
-(function(){const nav=$('#tabs');[['usuarios','Usuarios'],['acopios','Acopios']].forEach(([h,t])=>{const a=document.createElement('a');a.href='#'+h;a.textContent=t;a.style.display='none';nav.appendChild(a)})})();
+(function(){const nav=$('#tabs');[['empresa','Empresa'],['usuarios','Usuarios'],['acopios','Acopios']].forEach(([h,t])=>{const a=document.createElement('a');a.href='#'+h;a.textContent=t;a.style.display='none';if(h==='empresa')nav.insertBefore(a,nav.firstChild);else nav.appendChild(a)})})();
 function render(){
   if(!YO)return vLogin();
   const k=vistaActual(),p=permitidas();
   document.querySelectorAll('#tabs a').forEach(a=>{const h=a.getAttribute('href').slice(1);a.style.display=p.includes(h)?'':'none';a.classList.toggle('on',h===k)});
   pintarCabecera();
-  if(!k){$('#view').innerHTML='<div class="card"><h3>Sin acceso</h3><p>Tu usuario está inactivo, no tiene rol o tu acopio está suspendido. Comunícate con el administrador.</p></div>';return}
+  if(!k){$('#view').innerHTML='<div class="card"><h3>Sin acceso</h3><p>Tu usuario está inactivo, no tiene rol o tu acopio o empresa están suspendidos. Comunícate con el administrador.</p></div>';return}
   vistas[k]();
 }
 function pintarCabecera(){
   const sub=$('header .sub');if(!sub)return;
-  if(YO&&YO.rol==='superadmin'&&ACOPIOS.length){
-    sub.innerHTML='<select id="selAcopio" aria-label="Acopio" style="min-height:32px;padding:0 8px;font-size:14px;background:#2a2d31;color:#fff;border-color:#444;max-width:260px">'+ACOPIOS.map(a=>`<option value="${a.id}" ${AC&&a.id===AC.id?'selected':''}>${esc(a.nombre)}${a.activo?'':' (suspendido)'}</option>`).join('')+'</select>';
-  }else sub.textContent=AC?AC.nombre:'Recepción de carbón metalúrgico';
+  if(YO&&(YO.rol==='superadmin'||esEmpresa())&&ACOPIOS.length>1){
+    sub.innerHTML='<select id="selAcopio" aria-label="Acopio" style="min-height:32px;padding:0 8px;font-size:14px;background:#2a2d31;color:#fff;border-color:#444;max-width:280px">'+ACOPIOS.map(a=>`<option value="${a.id}" ${AC&&a.id===AC.id?'selected':''}>${esc(a.nombre)} · ${esc(a.codigo)}${a.activo?'':' (suspendido)'}</option>`).join('')+'</select>';
+  }else sub.textContent=AC?AC.nombre+' · '+AC.codigo:'Recepción de carbón metalúrgico';
 }
 function vLogin(){
   document.querySelectorAll('#tabs a').forEach(a=>a.style.display='none');
@@ -381,7 +387,7 @@ function vLogin(){
 }
 async function entrarAcopio(id){
   AC=ACOPIOS.find(a=>a.id===id)||null;
-  if(YO.rol==='superadmin'){try{localStorage.setItem('acopio_sel',id||'')}catch(e){}}
+  if(YO.rol==='superadmin'||esEmpresa()){try{localStorage.setItem('acopio_sel_'+YO.id,id||'')}catch(e){}}
   if(!AC){render();return}
   cargando('Cargando '+AC.nombre+'…');bState={modo:'entrada',placa:'',mina:null,tipo:null,salidaId:null};labSel=null;pagoSel=null;
   await Promise.all([cargarMaestros(),cargarViajes()]);suscribir();render();
@@ -394,72 +400,132 @@ async function iniciarSesion(){
     const pf=await q(sb.from('perfiles').select('*').eq('id',session.user.id).maybeSingle());
     let b=$('#btnCuenta');if(!b){b=document.createElement('button');b.id='btnCuenta';b.textContent='Cuenta';b.style.cssText='margin-left:8px;min-height:36px;background:transparent;color:#d8dadd;border-color:#ffffff33';$('header .wrap').appendChild(b)}
     if(!pf||!pf.activo){YO={rol:'-',nombre:session.user.email,email:session.user.email};AC=null;render();return}
-    YO={...pf,email:session.user.email};b.title=YO.nombre+' · '+(YO.rol==='superadmin'?'Superadministrador':ROLES[YO.rol]);
-    ACOPIOS=await q(sb.from('acopios').select('*').order('nombre'));
+    YO={...pf,email:session.user.email};b.title=YO.nombre+' · '+nombreRol(YO.rol);
+    ACOPIOS=await q(sb.from('acopios').select('*, empresas(id,nit,nombre,activo)').order('nombre'));
+    if(esEmpresa())ACOPIOS=ACOPIOS.filter(a=>a.empresa_id===YO.empresa_id);else if(YO.rol!=='superadmin')ACOPIOS=ACOPIOS.filter(a=>a.id===YO.acopio_id);
     let id=YO.acopio_id;
-    if(YO.rol==='superadmin'){let g='';try{g=localStorage.getItem('acopio_sel')||''}catch(e){}id=ACOPIOS.some(a=>a.id===g)?g:(ACOPIOS[0]&&ACOPIOS[0].id)}
+    if(YO.rol==='superadmin'||esEmpresa()){let g='';try{g=localStorage.getItem('acopio_sel_'+YO.id)||''}catch(e){}id=ACOPIOS.some(a=>a.id===g)?g:(ACOPIOS[0]&&ACOPIOS[0].id)}
     await entrarAcopio(id);
   }catch(e){$('#view').innerHTML='<div class="card"><p>No se pudo cargar la información. Revisa tu conexión y recarga la página.</p></div>'}
 }
 function vCuenta(){
+  const emp=AC&&AC.empresas;
   modal(`<div class="row" style="justify-content:space-between"><h2>Mi cuenta</h2><button data-close>Cerrar</button></div>
-  <dl class="kv"><dt>Nombre</dt><dd>${esc(YO.nombre)}</dd><dt>Correo</dt><dd>${esc(YO.email)}</dd><dt>Rol</dt><dd>${esc(YO.rol==='superadmin'?'Superadministrador':ROLES[YO.rol]||'Sin rol')}</dd><dt>Acopio</dt><dd>${esc(AC?AC.nombre:'—')}</dd></dl>
+  <dl class="kv"><dt>Nombre</dt><dd>${esc(YO.nombre)}</dd><dt>Correo</dt><dd>${esc(YO.email)}</dd><dt>Rol</dt><dd>${esc(nombreRol(YO.rol))}</dd><dt>Empresa</dt><dd>${esc(emp?emp.nombre:'—')}</dd><dt>Acopio</dt><dd>${esc(AC?AC.nombre+' · '+AC.codigo:'—')}</dd></dl>
   <h3 style="margin-top:16px">Cambiar contraseña</h3><form id="fPass"><label for="np1">Nueva contraseña (mínimo 8 caracteres)</label><input id="np1" name="p1" type="password" minlength="8" required autocomplete="new-password">
   <label for="np2" style="margin-top:8px">Repetir contraseña</label><input id="np2" name="p2" type="password" minlength="8" required autocomplete="new-password">
   <button class="pri" style="margin-top:10px">Guardar contraseña</button></form>
   <button id="salir" style="margin-top:16px;width:100%">Cerrar sesión</button>`);
 }
 
-/* ============ Usuarios del acopio (administrador) ============ */
+/* ============ Usuarios (acopio y empresa) ============ */
 // Cliente aparte para registrar usuarios sin cerrar la sesión de quien los crea.
 const sbAlta=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'acopio-alta'}});
-async function crearUsuario(acopioId,nombre,email,clave,rol){
+async function crearUsuario({acopioId=null,empresaId=null,nombre,email,clave,rol}){
   if(clave.length<8)throw new Error('La contraseña debe tener al menos 8 caracteres');
   const{data,error}=await sbAlta.auth.signUp({email,password:clave});
   if(error)throw new Error(error.message.includes('registered')?'Ese correo ya está registrado':error.message);
   if(!data.user||(data.user.identities&&data.user.identities.length===0))throw new Error('Ese correo ya está registrado');
   await sbAlta.auth.signOut().catch(()=>{});
-  const{error:e2}=await sb.from('perfiles').insert({id:data.user.id,acopio_id:acopioId,nombre,email,rol});
+  const{error:e2}=await sb.from('perfiles').insert({id:data.user.id,acopio_id:acopioId,empresa_id:empresaId,nombre,email,rol});
   if(e2)throw new Error(e2.message);
 }
 let USUARIOS=[];
+const puedeUsuarios=()=>['superadmin','admin_empresa','admin'].includes(YO.rol);
+const puedeEmpresaUsuarios=()=>['superadmin','admin_empresa'].includes(YO.rol);
 async function vUsuarios(){
   cargando('Cargando usuarios…');
-  try{USUARIOS=await q(sb.from('perfiles').select('*').eq('acopio_id',ACID()).order('nombre'))}catch(e){return}
+  try{
+    const ac=await q(sb.from('perfiles').select('*').eq('acopio_id',ACID()).order('nombre'));
+    const em=(YO.rol==='superadmin'||esEmpresa())?await q(sb.from('perfiles').select('*').eq('empresa_id',AC.empresa_id).order('nombre')):[];
+    USUARIOS=em.concat(ac);
+  }catch(e){return}
   if(vistaActual()!=='usuarios')return;
-  $('#view').innerHTML=`<h2>Usuarios de ${esc(AC.nombre)}</h2><p class="mut" style="margin-top:-6px">Cada persona entra con su correo y solo ve las pantallas de su rol.</p>
-  <div class="card"><div class="scroll"><table class="stack"><thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Estado</th></tr></thead><tbody>
-  ${USUARIOS.map(u=>`<tr><td>${esc(u.nombre)}${u.id===YO.id?' <span class="chip c-n">tú</span>':''}</td><td>${esc(u.email||'')}</td>
-   <td><select data-urol="${u.id}" ${u.id===YO.id?'disabled':''}>${Object.entries(ROLES).map(([k,l])=>`<option value="${k}" ${k===u.rol?'selected':''}>${l}</option>`).join('')}</select></td>
-   <td><button data-uact="${u.id}" ${u.id===YO.id?'disabled':''}>${u.activo?'Desactivar':'Activar'}</button> ${u.activo?'<span class="chip c-ok">Activo</span>':'<span class="chip c-bad">Inactivo</span>'}</td></tr>`).join('')||'<tr><td colspan="4" class="mut">Sin usuarios.</td></tr>'}
-  </tbody></table></div></div>
-  <div class="card"><h3>Agregar usuario</h3><form id="fU" class="f2"><input name="nombre" placeholder="Nombre completo" required><input name="email" type="email" placeholder="Correo" required autocomplete="off">
-  <input name="clave" type="text" placeholder="Contraseña inicial (mín. 8)" minlength="8" required autocomplete="off"><select name="rol">${Object.entries(ROLES).map(([k,l])=>`<option value="${k}" ${k==='bascula'?'selected':''}>${l}</option>`).join('')}</select><button class="dark">Crear usuario</button></form>
-  <p class="demo">Entrega la contraseña inicial a la persona; ella puede cambiarla en "Cuenta". Un usuario desactivado no puede entrar. Si alguien olvida su contraseña, desactívalo y crea uno nuevo, o pide al soporte que la restablezca.</p></div>`;
+  const edita=puedeUsuarios(),emp=AC.empresas||{};
+  const fila=u=>{const opts=u.empresa_id?ROLES_EMP:ROLES,ok=edita&&u.id!==YO.id&&(!u.empresa_id||puedeEmpresaUsuarios());
+    return`<tr><td>${esc(u.nombre)}${u.id===YO.id?' <span class="chip c-n">tú</span>':''}</td><td>${esc(u.email||'')}</td>
+    <td><select data-urol="${u.id}" ${ok?'':'disabled'}>${Object.entries(opts).map(([k,l])=>`<option value="${k}" ${k===u.rol?'selected':''}>${l}</option>`).join('')}</select></td>
+    <td>${ok?`<button data-uact="${u.id}">${u.activo?'Desactivar':'Activar'}</button> `:''}${u.activo?'<span class="chip c-ok">Activo</span>':'<span class="chip c-bad">Inactivo</span>'}</td></tr>`};
+  const opcRol=Object.entries(ROLES).map(([k,l])=>`<option value="${k}" ${k==='bascula'?'selected':''}>${l} · ${esc(AC.nombre)}</option>`).join('')+(puedeEmpresaUsuarios()?Object.entries(ROLES_EMP).map(([k,l])=>`<option value="${k}">${l} · todos los acopios</option>`).join(''):'');
+  const tabla=(t,lista)=>`<div class="card"><h3>${t}</h3><div class="scroll"><table class="stack"><thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Estado</th></tr></thead><tbody>${lista.map(fila).join('')||'<tr><td colspan="4" class="mut">Sin usuarios.</td></tr>'}</tbody></table></div></div>`;
+  $('#view').innerHTML=`<h2>Usuarios</h2><p class="mut" style="margin-top:-6px">Cada persona entra con su correo y solo ve las pantallas de su rol.</p>
+  ${(YO.rol==='superadmin'||esEmpresa())?tabla('Empresa '+esc(emp.nombre||'')+' (ven todos sus acopios)',USUARIOS.filter(u=>u.empresa_id)):''}
+  ${tabla('Acopio '+esc(AC.nombre),USUARIOS.filter(u=>u.acopio_id))}
+  ${edita?`<div class="card"><h3>Agregar usuario</h3><form id="fU" class="f2"><input name="nombre" placeholder="Nombre completo" required><input name="email" type="email" placeholder="Correo" required autocomplete="off">
+  <input name="clave" type="text" placeholder="Contraseña inicial (mín. 8)" minlength="8" required autocomplete="off"><select name="rol">${opcRol}</select><button class="dark">Crear usuario</button></form>
+  <p class="demo">Entrega la contraseña inicial a la persona; ella puede cambiarla en "Cuenta". Un usuario desactivado no puede entrar. Si alguien olvida su contraseña, desactívalo y crea uno nuevo, o pide al soporte que la restablezca.</p></div>`:''}`;
 }
 
-/* ============ Acopios (superadministrador) ============ */
+/* ============ Vista consolidada de la empresa ============ */
+let empR='hoy';
+async function vEmpresa(){
+  const emp=AC.empresas||{},acs=ACOPIOS.filter(a=>a.empresa_id===AC.empresa_id);
+  cargando('Consolidando '+(emp.nombre||'la empresa')+'…');
+  const t=hoy(),desde=empR==='hoy'?t:addDays(t,empR==='7'?-6:-29);let vs=[],es=[];
+  try{[vs,es]=await Promise.all([q(sb.from('viajes').select('acopio_id,fecha,peso_entrada_kg,peso_salida_kg,analisis_lab(semaforo,castigo_pct,tipo_real)').in('acopio_id',acs.map(a=>a.id)).gte('fecha',desde).limit(20000)),
+    q(sb.from('especificaciones').select('acopio_id,tipo_id,precio_ton').in('acopio_id',acs.map(a=>a.id)))])}catch(e){return}
+  if(vistaActual()!=='empresa')return;
+  const R=acs.map(a=>{const mine=vs.filter(v=>v.acopio_id===a.id);let kg=0,val=0,rech=0,proc=0;
+    mine.forEach(v=>{const l=Array.isArray(v.analisis_lab)?v.analisis_lab[0]:v.analisis_lab;const n=v.peso_salida_kg!=null?v.peso_entrada_kg-v.peso_salida_kg:0;kg+=n;
+      if(l&&l.semaforo==='R')rech++;if(v.peso_salida_kg==null||!l)proc++;
+      if(l&&n){const pr=(es.find(e=>e.acopio_id===a.id&&e.tipo_id===l.tipo_real)||{}).precio_ton||0;val+=n/1000*pr*(1-Math.min(100,+l.castigo_pct)/100)}});
+    return{a,n:mine.length,kg,val,rech,proc}});
+  const tot=R.reduce((s,r)=>({n:s.n+r.n,kg:s.kg+r.kg,val:s.val+r.val,rech:s.rech+r.rech,proc:s.proc+r.proc}),{n:0,kg:0,val:0,rech:0,proc:0}),mx=Math.max(...R.map(r=>r.kg),1);
+  $('#view').innerHTML=`<div class="row" style="justify-content:space-between;margin-bottom:12px"><div><h1 style="font-size:clamp(26px,4vw,36px)">${esc(emp.nombre||'Empresa')}: ${fT(tot.kg)} ${empR==='hoy'?'hoy':'en '+empR+' días'}</h1>
+   <div class="mut">NIT ${esc(emp.nit||'—')} · ${acs.length} acopio${acs.length===1?'':'s'}</div></div>
+   <div class="seg">${[['hoy','Hoy'],['7','7 días'],['30','30 días']].map(([k,l])=>`<button data-er="${k}" class="${empR===k?'on':''}">${l}</button>`).join('')}</div></div>
+  <div class="kpis"><div class="kpi hero"><div class="l">Toneladas netas</div><div class="v">${(tot.kg/1000).toLocaleString('es-CO',{maximumFractionDigits:1})}</div></div>
+   <div class="kpi"><div class="l">Viajes</div><div class="v">${tot.n}</div></div><div class="kpi"><div class="l">En proceso</div><div class="v">${tot.proc}</div></div>
+   <div class="kpi"><div class="l">Rechazados</div><div class="v" style="color:${tot.rech?'var(--bad)':'inherit'}">${tot.rech}</div></div>
+   <div class="kpi"><div class="l">Valor a pagar</div><div class="v" style="font-size:clamp(20px,3.4vw,28px)">${fCOP(tot.val)}</div></div></div>
+  <div class="card"><h3>Toneladas por acopio</h3><div class="bars">${R.map(r=>`<div class="b"><span>${esc(r.a.nombre)}</span><span class="t"><i style="width:${(r.kg/mx*100).toFixed(1)}%"></i></span><span class="num">${fT(r.kg)}</span></div>`).join('')}</div></div>
+  <div class="card"><div class="scroll"><table class="stack"><thead><tr><th>Acopio</th><th>Código</th><th class="num">Viajes</th><th class="num">Toneladas</th><th class="num">En proceso</th><th class="num">Rechazos</th><th class="num">Valor a pagar</th><th></th></tr></thead><tbody>
+  ${R.map(r=>`<tr><td>${esc(r.a.nombre)}${r.a.activo?'':' <span class="chip c-bad">Suspendido</span>'}</td><td>${esc(r.a.codigo)}</td><td class="num">${r.n}</td><td class="num">${fT(r.kg)}</td><td class="num">${r.proc}</td><td class="num">${r.rech}</td><td class="num">${fCOP(r.val)}</td><td><button data-entrar="${r.a.id}">Abrir</button></td></tr>`).join('')}
+  </tbody></table></div><p class="demo">Valor a pagar con los precios y castigos de cada acopio; solo viajes con peso neto y análisis.</p></div>`;
+}
+
+/* ============ Acopios y empresas (superadministrador) ============ */
 async function vAcopios(){
   cargando('Cargando acopios…');
-  let us=[],vh=[];
-  try{[ACOPIOS,us,vh]=await Promise.all([q(sb.from('acopios').select('*').order('nombre')),q(sb.from('perfiles').select('acopio_id,activo')),q(sb.from('viajes').select('acopio_id').eq('fecha',hoy()))])}catch(e){return}
+  let us=[],vh=[],emps=[];
+  try{[ACOPIOS,emps,us,vh]=await Promise.all([q(sb.from('acopios').select('*, empresas(id,nit,nombre,activo)').order('nombre')),q(sb.from('empresas').select('*').order('nombre')),q(sb.from('perfiles').select('acopio_id,empresa_id,activo')),q(sb.from('viajes').select('acopio_id').eq('fecha',hoy()))])}catch(e){return}
   if(vistaActual()!=='acopios')return;
   pintarCabecera();
   const cu=id=>us.filter(u=>u.acopio_id===id&&u.activo).length,cv=id=>vh.filter(v=>v.acopio_id===id).length;
-  $('#view').innerHTML=`<h2>Acopios (${ACOPIOS.length})</h2><p class="mut" style="margin-top:-6px">Cada acopio es una empresa independiente: sus datos solo los ve su gente. Tú los ves todos.</p>
-  <div class="card"><div class="scroll"><table class="stack"><thead><tr><th>Código</th><th>Acopio</th><th>Municipio</th><th class="num">Usuarios</th><th class="num">Viajes hoy</th><th>Estado</th><th>Acción</th></tr></thead><tbody>
-  ${ACOPIOS.map(a=>`<tr><td><b>${esc(a.codigo)}</b></td><td>${esc(a.nombre)}</td><td>${esc(a.municipio||'')}</td><td class="num">${cu(a.id)}</td><td class="num">${cv(a.id)}</td>
-   <td>${a.activo?'<span class="chip c-ok">Activo</span>':'<span class="chip c-bad">Suspendido</span>'}</td>
-   <td><div class="row"><button class="pri" data-entrar="${a.id}">Entrar</button><button data-susp="${a.id}">${a.activo?'Suspender':'Reactivar'}</button></div></td></tr>`).join('')||'<tr><td colspan="7" class="mut">Aún no hay acopios. Crea el primero abajo.</td></tr>'}
-  </tbody></table></div></div>
+  $('#view').innerHTML=`<h2>Empresas y acopios</h2><p class="mut" style="margin-top:-6px">Cada empresa (NIT) puede tener varios acopios. Los datos de cada acopio solo los ve su gente y los usuarios de su empresa. Tú los ves todos.</p>
+  ${emps.map(e=>{const acs=ACOPIOS.filter(a=>a.empresa_id===e.id);return`<div class="card"><div class="row" style="justify-content:space-between"><div><h3 style="margin:0">${esc(e.nombre)}</h3><div class="mut">NIT ${esc(e.nit||'—')} · ${us.filter(u=>u.empresa_id===e.id&&u.activo).length} usuario(s) de empresa</div></div>
+   <div class="row">${e.activo?'<span class="chip c-ok">Activa</span>':'<span class="chip c-bad">Suspendida</span>'}<button data-esusp="${e.id}">${e.activo?'Suspender empresa':'Reactivar empresa'}</button></div></div>
+   <div class="scroll" style="margin-top:10px"><table class="stack"><thead><tr><th>Código</th><th>Acopio</th><th>Municipio</th><th class="num">Usuarios</th><th class="num">Viajes hoy</th><th>Estado</th><th>Acción</th></tr></thead><tbody>
+   ${acs.map(a=>`<tr><td><b>${esc(a.codigo)}</b></td><td>${esc(a.nombre)}</td><td>${esc(a.municipio||'')}</td><td class="num">${cu(a.id)}</td><td class="num">${cv(a.id)}</td>
+    <td>${a.activo?'<span class="chip c-ok">Activo</span>':'<span class="chip c-bad">Suspendido</span>'}</td><td><div class="row"><button class="pri" data-entrar="${a.id}">Entrar</button><button data-susp="${a.id}">${a.activo?'Suspender':'Reactivar'}</button></div></td></tr>`).join('')||'<tr><td colspan="7" class="mut">Sin acopios.</td></tr>'}
+   </tbody></table></div></div>`}).join('')||'<div class="card"><p class="mut">Aún no hay empresas. Crea la primera abajo.</p></div>'}
   <div class="card"><h3>Nuevo acopio</h3><form id="fA"><div class="f2">
-   <div><label>Nombre del acopio</label><input name="nombre" required></div><div><label>Municipio</label><input name="municipio" required placeholder="Ej. Samacá"></div>
-   <div><label>NIT</label><input name="nit"></div></div>
-   <h3 style="margin-top:14px">Administrador del acopio</h3><div class="f2">
-   <div><label>Nombre</label><input name="anombre" required></div><div><label>Correo</label><input name="aemail" type="email" required autocomplete="off"></div>
-   <div><label>Contraseña inicial (mín. 8)</label><input name="aclave" type="text" minlength="8" required autocomplete="off"></div></div>
-   <button class="pri" style="margin-top:12px">Crear acopio y su administrador</button></form>
-   <p class="demo">El código se genera solo con las 3 primeras letras del municipio y un consecutivo (Samacá → SAM01, SAM02…). Va al inicio del número de cada viaje (SAM01-20261205-001) y no se puede cambiar. Al crear el acopio se cargan precios, especificaciones y pilas iniciales que su administrador puede ajustar.</p></div>`;
+   <div><label>NIT de la empresa</label><input name="nit" id="aNit" required inputmode="numeric" placeholder="Ej. 900.123.456-7" list="dlNit"><datalist id="dlNit">${emps.map(e=>`<option value="${esc(e.nit||'')}">${esc(e.nombre)}</option>`).join('')}</datalist></div>
+   <div><label>Razón social (solo si la empresa es nueva)</label><input name="razon" id="aRazon"></div>
+   <div><label>Nombre del acopio</label><input name="nombre" required></div><div><label>Municipio</label><input name="municipio" required placeholder="Ej. Samacá"></div></div>
+   <p class="mut" id="aNitInfo" style="margin:8px 0 0"></p>
+   <h3 style="margin-top:14px">Administrador</h3><div class="f2">
+   <div><label>Tipo</label><select name="atipo"><option value="admin">Del acopio (solo este acopio)</option><option value="admin_empresa">De la empresa (todos sus acopios)</option><option value="">No crear ahora</option></select></div>
+   <div><label>Nombre</label><input name="anombre"></div><div><label>Correo</label><input name="aemail" type="email" autocomplete="off"></div>
+   <div><label>Contraseña inicial (mín. 8)</label><input name="aclave" type="text" minlength="8" autocomplete="off"></div></div>
+   <button class="pri" style="margin-top:12px">Crear acopio</button></form>
+   <p class="demo">Si el NIT ya existe, el acopio se agrega a esa empresa. El código se genera solo con las 3 primeras letras del municipio y un consecutivo (Samacá → SAM01) y no se puede cambiar. Se cargan precios, especificaciones y pilas iniciales que el administrador puede ajustar.</p></div>`;
+  const info=()=>{const n=normNit($('#aNit').value),e=emps.find(x=>x.nit===n);$('#aNitInfo').textContent=!n?'':e?'Empresa existente: '+e.nombre+' ('+ACOPIOS.filter(a=>a.empresa_id===e.id).length+' acopio(s)). El nuevo acopio se agregará a ella.':'Empresa nueva: escribe su razón social.';$('#aRazon').required=!!n&&!e;$('#aRazon').disabled=!!e};
+  $('#aNit').addEventListener('input',info);
+}
+const normNit=t=>String(t||'').split('-')[0].replace(/[^0-9]/g,'');
+async function crearAcopio(x){
+  const nit=normNit(x.get('nit'));if(nit.length<5){toast('NIT no válido');return}
+  let e=(await q(sb.from('empresas').select('*').eq('nit',nit))).at?.(0);
+  if(!e){const razon=String(x.get('razon')||'').trim();if(!razon){toast('Escribe la razón social de la empresa nueva');return}
+    e=await q(sb.from('empresas').insert({nit,nombre:razon}).select().single())}
+  const nuevo=await q(sb.from('acopios').insert({empresa_id:e.id,nombre:String(x.get('nombre')).trim(),municipio:String(x.get('municipio')).trim(),nit:nit}).select().single());
+  const tipo=String(x.get('atipo')||'');let msg='Acopio '+nuevo.codigo+' creado en '+e.nombre;
+  if(tipo){const nombre=String(x.get('anombre')||'').trim(),email=String(x.get('aemail')||'').trim().toLowerCase(),clave=String(x.get('aclave')||'');
+    if(!nombre||!email){toast(msg+'. Falta nombre o correo del administrador: créalo luego en Usuarios.');return}
+    try{await crearUsuario(tipo==='admin'?{acopioId:nuevo.id,nombre,email,clave,rol:'admin'}:{empresaId:e.id,nombre,email,clave,rol:'admin_empresa'});msg+=' con su administrador'}
+    catch(err){toast(msg+', pero no el administrador: '+err.message);return}}
+  toast(msg);
 }
 
 /* ============ Eventos ============ */
@@ -469,6 +535,8 @@ document.addEventListener('click',async e=>{
   if(b.id==='salir'){await sb.auth.signOut();location.reload();return}
   if(b.id==='btnCuenta'){if(YO)vCuenta();return}
   if(d.entrar){location.hash='#inicio';await entrarAcopio(d.entrar);return}
+  if(d.er){empR=d.er;vEmpresa();return}
+  if(d.esusp){if(ocupado)return;ocupado=true;try{const e=(await q(sb.from('empresas').select('*').eq('id',d.esusp)))[0];await q(sb.from('empresas').update({activo:!e.activo}).eq('id',e.id));toast(e.nombre+(e.activo?' suspendida':' reactivada'))}catch(e){}finally{ocupado=false}vAcopios();return}
   if(d.susp){if(ocupado)return;const a=ACOPIOS.find(x=>x.id===d.susp);ocupado=true;try{await q(sb.from('acopios').update({activo:!a.activo}).eq('id',a.id));toast(a.nombre+(a.activo?' suspendido':' reactivado'))}catch(e){}finally{ocupado=false}vAcopios();return}
   if(d.uact){if(ocupado)return;const u=USUARIOS.find(x=>x.id===d.uact);ocupado=true;try{await q(sb.from('perfiles').update({activo:!u.activo}).eq('id',u.id));toast(u.nombre+(u.activo?' desactivado':' activado'))}catch(e){}finally{ocupado=false}vUsuarios();return}
   if(b.id==='borrarDatos'){modal(`<h2>¿Borrar los datos de ${esc(AC.nombre)}?</h2><p>Se eliminan todos los viajes, análisis, proveedores, minas y vehículos de este acopio. Se conservan usuarios, pilas, precios y especificaciones. No se puede deshacer.</p><div class="row"><button class="pri" id="borrarOk" style="background:var(--bad);border-color:var(--bad)">Sí, borrar</button><button data-close>Cancelar</button></div>`);return}
@@ -506,7 +574,7 @@ document.addEventListener('change',async e=>{
     else if(d.rv){await q(sb.from('proveedores').update({rucom_vence:t.value}).eq('id',d.rv));P(d.rv).rucomVence=t.value;toast('Fecha actualizada');vMaestros()}
     else if(d.tv){await q(sb.from('minas').update({titulo_vence:t.value}).eq('id',d.tv));M(d.tv).tituloVence=t.value;toast('Fecha actualizada');vMaestros()}
     else if(d.tp){await q(sb.from('especificaciones').update({[d.k]:Number(t.value)}).eq('acopio_id',ACID()).eq('tipo_id',d.tp));await cargarMaestros();toast('Guardado')}
-    else if(d.urol){const u=USUARIOS.find(x=>x.id===d.urol);await q(sb.from('perfiles').update({rol:t.value}).eq('id',u.id));u.rol=t.value;toast(u.nombre+': '+ROLES[t.value])}
+    else if(d.urol){const u=USUARIOS.find(x=>x.id===d.urol);await q(sb.from('perfiles').update({rol:t.value}).eq('id',u.id));u.rol=t.value;toast(u.nombre+': '+nombreRol(t.value))}
     else if(t.id==='inMeta'){const v=Math.max(1,Number(t.value)||1);await q(sb.from('configuracion').upsert({acopio_id:ACID(),clave:'meta_diaria_t',valor:v}));DB.meta=v;toast('Meta guardada')}
   }catch(err){}
 });
@@ -518,13 +586,8 @@ document.addEventListener('submit',async e=>{
   try{
     if(f.id==='fLogin'){const{error}=await sb.auth.signInWithPassword({email:String(x.get('email')).trim(),password:String(x.get('pass'))});if(error){toast(error.message==='Invalid login credentials'?'Correo o contraseña incorrectos':error.message);return}ocupado=false;await iniciarSesion();return}
     if(f.id==='fPass'){if(x.get('p1')!==x.get('p2')){toast('Las contraseñas no coinciden');return}const{error}=await sb.auth.updateUser({password:String(x.get('p1'))});if(error){toast('Error: '+error.message);return}cerrar();toast('Contraseña actualizada');return}
-    if(f.id==='fU'){try{await crearUsuario(ACID(),String(x.get('nombre')).trim(),String(x.get('email')).trim().toLowerCase(),String(x.get('clave')),String(x.get('rol')));toast('Usuario creado');ocupado=false;vUsuarios()}catch(err){toast(err.message)}return}
-    if(f.id==='fA'){let nuevo;
-      try{nuevo=await q(sb.from('acopios').insert({nombre:String(x.get('nombre')).trim(),nit:x.get('nit')||null,municipio:String(x.get('municipio')).trim()}).select().single())}catch(err){return}
-      const codigo=nuevo.codigo;
-      try{await crearUsuario(nuevo.id,String(x.get('anombre')).trim(),String(x.get('aemail')).trim().toLowerCase(),String(x.get('aclave')),'admin');toast('Acopio '+codigo+' creado con su administrador')}
-      catch(err){toast('Acopio creado, pero no el administrador: '+err.message)}
-      ocupado=false;await vAcopios();return}
+    if(f.id==='fU'){const rol=String(x.get('rol')),emp=rol in ROLES_EMP;try{await crearUsuario({acopioId:emp?null:ACID(),empresaId:emp?AC.empresa_id:null,nombre:String(x.get('nombre')).trim(),email:String(x.get('email')).trim().toLowerCase(),clave:String(x.get('clave')),rol});toast('Usuario creado');ocupado=false;vUsuarios()}catch(err){toast(err.message)}return}
+    if(f.id==='fA'){try{await crearAcopio(x)}catch(err){}ocupado=false;await vAcopios();return}
     if(f.id==='fP'){await q(sb.from('proveedores').insert({acopio_id:ACID(),nombre:x.get('nombre'),nit:x.get('nit'),rucom:x.get('rucom'),rucom_vence:x.get('vence')}));await cargarMaestros();toast('Proveedor agregado');vMaestros()}
     if(f.id==='fM'){const tipos=x.getAll('tipos');let def=String(x.get('def'));if(!tipos.includes(def))tipos.push(def);
       await q(sb.from('minas').insert({acopio_id:ACID(),proveedor_id:x.get('prov'),nombre:x.get('nombre'),titulo:x.get('titulo'),municipio:x.get('municipio'),titulo_vence:x.get('vence'),tipos,tipo_defecto:def}));await cargarMaestros();toast('Mina agregada');vMaestros()}

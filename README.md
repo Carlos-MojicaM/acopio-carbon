@@ -1,6 +1,8 @@
 # Acopio de Carbón
 
-App web **multi-acopio** para la recepción de carbón metalúrgico: báscula, laboratorio, patio, pagos a proveedores y dashboard del gerente. Cada acopio es una empresa independiente con sus propios usuarios y datos; el superadministrador da de alta acopios y hace el soporte.
+App web **multi-acopio** para la recepción de carbón metalúrgico: báscula, laboratorio, patio, pagos a proveedores y dashboard del gerente. Cada empresa (NIT) puede tener varios acopios; cada acopio tiene sus propios usuarios, proveedores y precios. Los usuarios de empresa ven todos sus acopios y una vista consolidada. El superadministrador da de alta empresas y acopios y hace el soporte.
+
+Scripts de base de datos (carpeta `supabase/`): `esquema.sql` instala todo desde cero (v2.2); `parche_codigo_acopio.sql` y `parche_empresas.sql` actualizan una base existente sin borrar datos.
 
 - **Datos:** Supabase (PostgreSQL). El esquema está en `supabase/esquema.sql`.
 - **App:** `index.html` + `app.js`, publicada con GitHub Pages.

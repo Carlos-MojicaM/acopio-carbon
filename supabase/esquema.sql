@@ -1,6 +1,6 @@
 -- =====================================================================
 -- ACOPIO DE CARBÓN · Base de datos MULTI-ACOPIO para Supabase
--- Versión 2.2 · 05-12-2026 (código automático por acopio + empresas con varios acopios)
+-- Versión 2.3 · 05-12-2026 (código automático, empresas con varios acopios, marca por empresa)
 -- Cómo usarlo: Supabase → SQL Editor → New query → pegar todo → Ejecutar.
 -- ATENCIÓN: borra las tablas de la versión 1 (solo tenían datos de prueba)
 -- y las crea de nuevo. Los usuarios "admin" de la versión 1 quedan como
@@ -27,7 +27,7 @@ drop view if exists public.v_resumen_diario, public.v_viajes;
 drop table if exists public.analisis_lab, public.viajes, public.contador_viajes, public.pesajes_bascula,
   public.vehiculos, public.minas, public.perfiles, public.proveedores, public.pilas,
   public.configuracion, public.especificaciones, public.tipos_carbon, public.acopios, public.empresas cascade;
-drop function if exists public.mi_rol_en(uuid), public.mi_empresa(), public.normalizar_nit(text), public.antes_de_guardar_empresa(),
+drop function if exists public.actualizar_marca_empresa(uuid, text, text), public.mi_rol_en(uuid), public.mi_empresa(), public.normalizar_nit(text), public.antes_de_guardar_empresa(),
   public.generar_codigo_acopio(), public.codigo_acopio_fijo(), public.mi_rol(), public.mi_proveedor(), public.mi_acopio(), public.es_super(),
   public.puede(uuid, text[]), public.antes_de_crear_viaje(), public.evaluar_analisis(),
   public.al_crear_acopio(), public.antes_de_editar_viaje(), public.borrar_datos_acopio(uuid) cascade;
@@ -510,6 +510,28 @@ create policy evidencias_ver on storage.objects for select to authenticated
   using (bucket_id = 'evidencias' and (storage.foldername(name))[1] in (select id::text from public.acopios where public.puede(id, array['admin','gerente','bascula','laboratorio','patio','contabilidad'])));
 create policy evidencias_subir on storage.objects for insert to authenticated
   with check (bucket_id = 'evidencias' and (storage.foldername(name))[1] in (select id::text from public.acopios where public.puede(id, array['admin','bascula','laboratorio','patio'])));
+
+
+-- ========== 9d. MARCA DE LA EMPRESA (v2.3) ==========
+alter table public.empresas add column if not exists logo text;      -- imagen en formato data:image/... (máx. ~350 KB)
+alter table public.empresas add column if not exists tema text not null default 'clara';
+alter table public.empresas drop constraint if exists empresas_logo_check;
+alter table public.empresas drop constraint if exists empresas_tema_check;
+alter table public.empresas add constraint empresas_logo_check check (logo is null or (logo like 'data:image/%' and length(logo) <= 400000));
+alter table public.empresas add constraint empresas_tema_check check (tema in ('oscura','gris','clara'));
+
+-- Cambia logo y tema. Pueden hacerlo: superadministrador, administrador de la empresa,
+-- y el administrador del acopio solo si la empresa tiene un único acopio.
+create or replace function public.actualizar_marca_empresa(emp uuid, p_logo text, p_tema text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not (public.es_super()
+          or (emp = public.mi_empresa() and public.mi_rol() = 'admin_empresa')
+          or (emp = public.mi_empresa() and public.mi_rol() = 'admin' and (select count(*) from acopios where empresa_id = emp) = 1)) then
+    raise exception 'Solo el administrador de la empresa puede cambiar el logo y el tema';
+  end if;
+  update empresas set logo = p_logo, tema = coalesce(p_tema, 'clara') where id = emp;
+end $$;
 
 
 -- ---------- 10. Restaurar superadministradores ----------

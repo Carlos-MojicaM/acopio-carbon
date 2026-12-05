@@ -16,7 +16,7 @@ const fKg=kg=>Math.round(kg).toLocaleString('es-CO')+' kg';
 const fCOP=v=>'$ '+Math.round(v).toLocaleString('es-CO');
 const f1=v=>v==null?'–':Number(v).toLocaleString('es-CO',{maximumFractionDigits:2});
 const rnd=Math.random,pick=a=>a[Math.floor(rnd()*a.length)];
-function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),3200)}
+function toast(t){document.querySelectorAll('.toast').forEach(x=>x.remove());const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),3200)}
 function modal(html){$('#mbox').innerHTML=html;$('#modal').classList.add('on')}
 function cerrar(){$('#modal').classList.remove('on')}
 $('#modal').addEventListener('click',e=>{if(e.target.id==='modal'||e.target.dataset.close!==undefined)cerrar()});
@@ -126,7 +126,7 @@ function vInicio(){
   ${!DB.proveedores.length?`<div class="card"><h3>La base de datos está vacía</h3><p class="mut">Registra proveedores, minas y vehículos en <a href="#maestros">Fichas</a>, o carga los datos de prueba desde allí.</p></div>`:''}
   <div class="kpis">
     <div class="kpi hero"><div class="l">Toneladas netas</div><div class="v">${(tons/1000).toLocaleString('es-CO',{maximumFractionDigits:1})}</div>
-      <div class="meter"><i style="width:${Math.min(100,tons/1000/meta*100).toFixed(1)}%"></i></div><div class="d">${Math.round(tons/1000/meta*100)} % de la meta (${meta.toLocaleString('es-CO')} t)</div></div>
+      <div class="meter"><i style="width:${Math.min(100,tons/1000/meta*100).toFixed(1)}%"></i></div><div class="d">${Math.round(tons/1000/meta*100)} % de ${meta.toLocaleString('es-CO')} t</div></div>
     <div class="kpi"><div class="l">Viajes</div><div class="v">${vs.length}</div><div class="d mut">${done.length} con peso neto</div></div>
     <div class="kpi"><div class="l">En proceso</div><div class="v" style="color:${pend?'#a87400':'inherit'}">${pend}</div><div class="d mut">salida, laboratorio o pila</div></div>
     <div class="kpi"><div class="l">Rechazados</div><div class="v" style="color:${rech?'var(--bad)':'inherit'}">${rech}</div><div class="d mut">por calidad</div></div>
@@ -141,7 +141,7 @@ function vInicio(){
   <div class="card"><h3>Calidad promedio ponderada por tipo</h3><div class="scroll"><table><thead><tr><th>Tipo</th><th class="num">Toneladas</th><th class="num">Humedad %</th><th class="num">Cenizas %</th><th class="num">Volátiles %</th><th class="num">Azufre %</th><th class="num">FSI</th></tr></thead><tbody>${qRows||'<tr><td colspan="7" class="mut">Sin análisis.</td></tr>'}</tbody></table></div><div class="demo">En rojo, los valores fuera de la especificación de compra.</div></div>
   <div class="grid">
     ${rango==='hoy'?`<div class="card"><h3>Toneladas por hora de llegada</h3><div class="hours">${hrs.map((v,i)=>`<div title="${fT(v)}"><i style="height:${(v/hmx*90).toFixed(0)}%"></i>${i+6}</div>`).join('')}</div></div>`:''}
-    <div class="card"><h3>Inventario en patio (últimos 30 días)</h3>${stock.map(({p,t})=>`<div class="bars"><div class="b"><span>${esc(p.nombre)}</span><span class="t"><i style="width:${Math.min(100,t/1000/p.cap*100).toFixed(1)}%;background:${t/1000/p.cap>.9?'var(--bad)':'var(--coal)'}"></i></span><span class="num">${fT(t)}</span></div></div>`).join('')}</div>
+    <div class="card"><h3>Inventario en patio (últimos 30 días)</h3>${stock.map(({p,t})=>`<div class="bars"><div class="b"><span>${esc(p.nombre)}</span><span class="t"><i style="width:${Math.min(100,t/1000/p.cap*100).toFixed(1)}%;background:${t/1000/p.cap>.9?'var(--bad)':'var(--strong)'}"></i></span><span class="num">${fT(t)}</span></div></div>`).join('')}</div>
   </div>
   <div class="card"><h3>Viajes ${rango==='hoy'?'de hoy':'del periodo'} (${vs.length})</h3><div class="scroll"><table class="stack"><thead><tr><th>Viaje</th><th>Hora</th><th>Placa</th><th>Proveedor</th><th>Tipo</th><th class="num">Neto</th><th>Calidad</th><th>Estado</th></tr></thead><tbody>
   ${lista.map(v=>{const e=estado(v);return`<tr class="click" data-v="${esc(v.id)}"><td>${esc(v.id)}</td><td>${rango==='hoy'?esc(v.hora):esc(v.fecha.slice(5))+' '+esc(v.hora)}</td><td>${esc(v.placa)}</td><td>${esc(P(v.prov).nombre)}</td><td>${esc(v.tipoDecl)}</td><td class="num">${v.ps!=null?fT(neto(v)):'–'}</td><td>${semChip(v.lab)}</td><td><span class="chip ${e[1]}">${e[0]}</span></td></tr>`}).join('')||'<tr><td colspan="8" class="mut">Aún no hay viajes.</td></tr>'}
@@ -282,11 +282,13 @@ function vPagos(){
     navigator.clipboard.writeText(rows.map(r=>r.join('\t')).join('\n')).then(()=>toast('Copiado: pégalo en Excel'),()=>toast('No se pudo copiar'))};
 }
 
-function vMaestros(){
+function vMaestros(){_vMaestros();pintarLogoPrev()}
+function _vMaestros(){
   const vence=d=>{const n=diasHasta(d);return n<0?'<span class="chip c-bad">Vencido</span>':n<=30?'<span class="chip c-warn">'+n+' días</span>':'<span class="chip c-ok">Vigente</span>'};
   const puede=['admin','gerente'].includes(rolAc());
   $('#view').innerHTML=`<h2>Fichas maestras</h2><p class="mut" style="margin-top:-6px">Se llenan una sola vez; cada viaje toma estos datos automáticamente.${puede?'':' Solo el administrador o el gerente pueden editarlas.'}</p>
-  <details class="card" open><summary>Proveedores (${DB.proveedores.length})</summary><div class="scroll"><table class="stack"><thead><tr><th>Proveedor</th><th>NIT</th><th>RUCOM</th><th>RUCOM vence</th><th>Estado</th></tr></thead><tbody>
+  ${rolAc()==='admin'?vMarca():''}
+  <details class="card" ${rolAc()==='admin'?'':'open'}><summary>Proveedores (${DB.proveedores.length})</summary><div class="scroll"><table class="stack"><thead><tr><th>Proveedor</th><th>NIT</th><th>RUCOM</th><th>RUCOM vence</th><th>Estado</th></tr></thead><tbody>
   ${DB.proveedores.map(p=>`<tr><td>${esc(p.nombre)}</td><td>${esc(p.nit)}</td><td>${esc(p.rucom)}</td><td><input type="date" data-rv="${p.id}" value="${esc(p.rucomVence)}" ${puede?'':'disabled'}></td><td>${vence(p.rucomVence)}</td></tr>`).join('')||'<tr><td colspan="5" class="mut">Sin proveedores.</td></tr>'}</tbody></table></div>
   ${puede?`<form id="fP" class="f2" style="margin-top:10px"><input name="nombre" placeholder="Nombre o razón social" required><input name="nit" placeholder="NIT o cédula" required><input name="rucom" placeholder="RUCOM" required><input name="vence" type="date" required aria-label="RUCOM vence"><button class="dark">Agregar proveedor</button></form>`:''}</details>
   <details class="card"><summary>Minas y títulos (${DB.minas.length})</summary><div class="scroll"><table class="stack"><thead><tr><th>Mina</th><th>Proveedor</th><th>Título</th><th>Municipio</th><th>Tipos</th><th>Título vence</th><th>Estado</th></tr></thead><tbody>
@@ -303,6 +305,41 @@ function vMaestros(){
   ${puede?`<details class="card"><summary>Meta y pruebas</summary><div class="f2"><div><label for="inMeta">Meta diaria (toneladas)</label><input id="inMeta" type="number" value="${DB.meta}"></div></div>
   <div class="row" style="margin-top:12px">${DB.proveedores.length?'':'<button id="seed">Cargar fichas de prueba</button>'}<button id="simDia">Simular 20 viajes de hoy</button>${rolAc()==='admin'?'<button id="borrarDatos" style="color:var(--bad)">Borrar datos de este acopio</button>':''}</div>
   <p class="demo">Las fichas de prueba llevan "(prueba)" en el nombre. "Borrar datos" elimina viajes, análisis, proveedores, minas y vehículos de este acopio; conserva usuarios, pilas, precios y especificaciones.</p></details>`:''}`;
+}
+
+/* ============ Marca de la empresa: logo y tema ============ */
+let marcaTmp=null;
+const TEMAS=[['clara','Clara','#eef0f2','#fff','#16181b'],['gris','Gris','#d4d8dd','#eceef1','#363c44'],['oscura','Oscura','#101214','#1a1d21','#000']];
+function vMarca(){
+  const e=AC.empresas||{};marcaTmp={logo:e.logo||null,tema:e.tema||'clara'};
+  return`<details class="card" open><summary>Marca de ${esc(e.nombre||'la empresa')}</summary>
+  <p class="mut">El logo y el tema se aplican a todos los acopios y usuarios de la empresa.</p>
+  <div class="row" style="align-items:flex-start;gap:16px">
+   <div><label>Logo</label><div id="logoPrev" style="width:120px;height:120px;border:1px dashed var(--line);border-radius:12px;display:grid;place-items:center;background:#fff;overflow:hidden">${e.logo?'<img alt="Logo actual" style="max-width:100%;max-height:100%">':'<span class="mut" style="color:#5b6068">Sin logo</span>'}</div></div>
+   <div style="flex:1;min-width:220px"><label for="inLogo">Subir logo (PNG, JPG, WEBP o SVG)</label><input id="inLogo" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" style="padding-top:9px">
+   <p class="demo">Se ajusta solo a 320 px. Mejor si tiene fondo transparente o blanco.</p><button type="button" id="quitarLogo">Quitar logo</button></div></div>
+  <label style="margin-top:14px">Tema</label>
+  <div class="row" role="radiogroup" aria-label="Tema">${TEMAS.map(([k,n,bg,card,top])=>`<label style="flex:1;min-width:96px;margin:0;cursor:pointer"><input type="radio" name="tema" value="${k}" ${marcaTmp.tema===k?'checked':''} style="width:auto;min-height:0;margin:0 6px 0 0">
+   <span style="color:var(--ink);font-weight:600">${n}</span><span style="display:block;margin-top:6px;height:54px;border-radius:10px;border:1px solid var(--line);background:${bg};overflow:hidden"><span style="display:block;height:14px;background:${top}"></span><span style="display:block;margin:8px;height:18px;border-radius:5px;background:${card};box-shadow:inset 0 0 0 1px #8883"></span></span></label>`).join('')}</div>
+  <div class="row" style="margin-top:14px"><button class="pri" id="guardarMarca">Guardar marca</button><span class="mut">El tema se ve de inmediato como vista previa.</span></div></details>`;
+}
+function pintarLogoPrev(){const b=$('#logoPrev');if(!b)return;b.innerHTML=marcaTmp.logo?'<img alt="Logo" style="max-width:100%;max-height:100%">':'<span class="mut" style="color:#5b6068">Sin logo</span>';if(marcaTmp.logo)b.firstChild.src=marcaTmp.logo}
+function leerLogo(file){
+  return new Promise((ok,mal)=>{
+    if(!file)return mal(new Error('Sin archivo'));if(file.size>5e6)return mal(new Error('La imagen pesa más de 5 MB'));
+    const url=URL.createObjectURL(file),img=new Image();
+    img.onload=()=>{const max=320,w0=img.naturalWidth||max,h0=img.naturalHeight||max,f=Math.min(1,max/Math.max(w0,h0)),w=Math.max(1,Math.round(w0*f)),h=Math.max(1,Math.round(h0*f));
+      const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);URL.revokeObjectURL(url);
+      let d=c.toDataURL('image/png');if(d.length>350000)d=c.toDataURL('image/webp',.85);if(d.length>350000)return mal(new Error('El logo es demasiado pesado; usa uno más simple'));ok(d)};
+    img.onerror=()=>{URL.revokeObjectURL(url);mal(new Error('No se pudo leer la imagen'))};img.src=url;
+  });
+}
+async function guardarMarca(){
+  if(ocupado||!marcaTmp)return;ocupado=true;
+  try{await q(sb.rpc('actualizar_marca_empresa',{emp:AC.empresa_id,p_logo:marcaTmp.logo,p_tema:marcaTmp.tema}));
+    ACOPIOS.filter(a=>a.empresa_id===AC.empresa_id).forEach(a=>{a.empresas=a.empresas||{};a.empresas.logo=marcaTmp.logo;a.empresas.tema=marcaTmp.tema});
+    if(AC.empresas){AC.empresas.logo=marcaTmp.logo;AC.empresas.tema=marcaTmp.tema}
+    aplicarMarca();toast('Marca guardada')}catch(e){}finally{ocupado=false}
 }
 
 /* ============ Datos de prueba en la base real ============ */
@@ -358,28 +395,50 @@ const esEmpresa=()=>YO&&(YO.rol==='admin_empresa'||YO.rol==='gerente_empresa');
 // Rol con el que se actúa dentro del acopio abierto (igual que en la base de datos)
 const rolAc=()=>!YO?null:YO.rol==='superadmin'?'admin':YO.rol==='admin_empresa'?'admin':YO.rol==='gerente_empresa'?'gerente':YO.rol;
 const vistas={empresa:vEmpresa,inicio:vInicio,bascula:vBascula,laboratorio:vLab,patio:vPatio,pagos:vPagos,maestros:vMaestros,usuarios:vUsuarios,acopios:vAcopios};
-const PERMISOS={superadmin:['inicio','bascula','laboratorio','patio','pagos','maestros','usuarios','empresa','acopios'],
-  admin_empresa:['empresa','inicio','bascula','laboratorio','patio','pagos','maestros','usuarios'],gerente_empresa:['empresa','inicio','pagos','maestros','usuarios'],
+const PERMISOS={superadmin:['inicio','empresa','acopios','pagos','bascula','laboratorio','patio','maestros','usuarios'],
+  admin_empresa:['empresa','inicio','pagos','maestros','bascula','laboratorio','patio','usuarios'],gerente_empresa:['empresa','inicio','pagos','maestros','usuarios'],
   admin:['inicio','bascula','laboratorio','patio','pagos','maestros','usuarios'],gerente:['inicio','pagos','maestros'],bascula:['bascula','inicio'],laboratorio:['laboratorio','inicio'],patio:['patio','inicio'],contabilidad:['pagos','inicio']};
 const permitidas=()=>{if(!YO)return[];const p=PERMISOS[YO.rol]||[];return AC?p:p.filter(k=>k==='acopios')};
 const vistaActual=()=>{const k=(location.hash||'').slice(1),p=permitidas();return p.includes(k)?k:p[0]};
-(function(){const nav=$('#tabs');[['empresa','Empresa'],['usuarios','Usuarios'],['acopios','Acopios']].forEach(([h,t])=>{const a=document.createElement('a');a.href='#'+h;a.textContent=t;a.style.display='none';if(h==='empresa')nav.insertBefore(a,nav.firstChild);else nav.appendChild(a)})})();
+const ICO={inicio:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',empresa:'<path d="M3 21V7l7-4v18M10 21h11V10l-7-3M14 12h3M14 16h3M6 9h1M6 13h1M6 17h1"/>',
+  acopios:'<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>',bascula:'<path d="M12 3v3M5 9h14M6 9l-3 7a3 3 0 0 0 6 0zM18 9l-3 7a3 3 0 0 0 6 0zM12 6v15M8 21h8"/>',
+  laboratorio:'<path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7 15h10"/>',patio:'<path d="M2 20l6-9 4 5 3-4 7 8zM2 20h20"/>',
+  pagos:'<path d="M3 6h18v12H3zM3 10h18M7 15h4"/>',maestros:'<path d="M4 4h10l6 6v10H4zM14 4v6h6M8 14h8M8 17h5"/>',usuarios:'<path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a5 5 0 0 0-5-5"/>',
+  mas:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>'};
+const NOMBRES={inicio:'Resumen',empresa:'Empresa',acopios:'Acopios',bascula:'Báscula',laboratorio:'Laboratorio',patio:'Patio',pagos:'Pagos',maestros:'Fichas',usuarios:'Usuarios'};
+const svg=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICO[k]+'</svg>';
+function pintarMenu(k,p){
+  const muchos=p.length>5;
+  $('#tabs').innerHTML=p.map((h,i)=>`<a href="#${h}" title="${NOMBRES[h]}" class="${h===k?'on':''} ${muchos&&i>=4?'extra':''}" ${h===k?'aria-current="page"':''}>${svg(h)}<span>${NOMBRES[h]}</span></a>`).join('')
+    +(muchos?`<button class="mas ${p.indexOf(k)>=4?'on':''}" id="btnMas" style="${p.indexOf(k)>=4?'color:var(--ember)':''}">${svg('mas')}<span>Más</span></button>`:'');
+}
+function hojaMas(){const k=vistaActual(),p=permitidas().slice(4);
+  modal(`<div class="row" style="justify-content:space-between"><h2 style="margin:0">Más secciones</h2><button data-close>Cerrar</button></div><div class="hoja">${p.map(h=>`<a href="#${h}" data-close class="${h===k?'on':''}">${svg(h)}${NOMBRES[h]}</a>`).join('')}</div>`)}
+const LS=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k)||'null');localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
+function aplicarMarca(){
+  const e=(AC&&AC.empresas)||(YO?null:LS('ultima_marca'))||{},tema=['oscura','gris','clara'].includes(e.tema)?e.tema:'clara';
+  document.documentElement.dataset.tema=tema;
+  const tc=document.querySelector('meta[name=theme-color]');if(tc)tc.content=getComputedStyle(document.documentElement).getPropertyValue('--top').trim()||'#16181b';
+  const ini=(e.nombre||'Acopio Carbón').split(/\s+/).filter(w=>w.length>2).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'AC';
+  const lb=$('#logoBox');lb.innerHTML=e.logo?'<img alt="">':esc(ini);if(e.logo)lb.firstChild.src=e.logo;
+  $('#empNombre').textContent=e.nombre||'Acopio de Carbón';
+  if(AC&&AC.empresas)LS('ultima_marca',{nombre:e.nombre,logo:e.logo||null,tema});
+}
 function render(){
   if(!YO)return vLogin();
   const k=vistaActual(),p=permitidas();
-  document.querySelectorAll('#tabs a').forEach(a=>{const h=a.getAttribute('href').slice(1);a.style.display=p.includes(h)?'':'none';a.classList.toggle('on',h===k)});
-  pintarCabecera();
+  pintarMenu(k,p);aplicarMarca();pintarCabecera();
   if(!k){$('#view').innerHTML='<div class="card"><h3>Sin acceso</h3><p>Tu usuario está inactivo, no tiene rol o tu acopio o empresa están suspendidos. Comunícate con el administrador.</p></div>';return}
   vistas[k]();
 }
 function pintarCabecera(){
   const sub=$('header .sub');if(!sub)return;
   if(YO&&(YO.rol==='superadmin'||esEmpresa())&&ACOPIOS.length>1){
-    sub.innerHTML='<select id="selAcopio" aria-label="Acopio" style="min-height:32px;padding:0 8px;font-size:14px;background:#2a2d31;color:#fff;border-color:#444;max-width:280px">'+ACOPIOS.map(a=>`<option value="${a.id}" ${AC&&a.id===AC.id?'selected':''}>${esc(a.nombre)} · ${esc(a.codigo)}${a.activo?'':' (suspendido)'}</option>`).join('')+'</select>';
+    sub.innerHTML='<select id="selAcopio" aria-label="Cambiar de acopio">'+ACOPIOS.map(a=>`<option value="${a.id}" ${AC&&a.id===AC.id?'selected':''}>${esc(a.nombre)} · ${esc(a.codigo)}${a.activo?'':' (suspendido)'}</option>`).join('')+'</select>';
   }else sub.textContent=AC?AC.nombre+' · '+AC.codigo:'Recepción de carbón metalúrgico';
 }
 function vLogin(){
-  document.querySelectorAll('#tabs a').forEach(a=>a.style.display='none');
+  $('#tabs').innerHTML='';aplicarMarca();const bc=$('#btnCuenta');if(bc)bc.remove();
   $('#view').innerHTML=`<div class="card" style="max-width:420px;margin:8vh auto"><h2>Ingresar</h2><p class="mut">Usa el correo y la contraseña que te asignó el administrador.</p>
   <form id="fLogin"><label for="lgE">Correo</label><input id="lgE" name="email" type="email" autocomplete="username" required>
   <label for="lgP" style="margin-top:10px">Contraseña</label><input id="lgP" name="pass" type="password" autocomplete="current-password" required>
@@ -398,10 +457,11 @@ async function iniciarSesion(){
   cargando();
   try{
     const pf=await q(sb.from('perfiles').select('*').eq('id',session.user.id).maybeSingle());
-    let b=$('#btnCuenta');if(!b){b=document.createElement('button');b.id='btnCuenta';b.textContent='Cuenta';b.style.cssText='margin-left:8px;min-height:36px;background:transparent;color:#d8dadd;border-color:#ffffff33';$('header .wrap').appendChild(b)}
+    let b=$('#btnCuenta');if(!b){b=document.createElement('button');b.id='btnCuenta';b.setAttribute('aria-label','Mi cuenta');$('header .wrap').appendChild(b)}
+    b.textContent=(pf&&pf.nombre||session.user.email).split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
     if(!pf||!pf.activo){YO={rol:'-',nombre:session.user.email,email:session.user.email};AC=null;render();return}
     YO={...pf,email:session.user.email};b.title=YO.nombre+' · '+nombreRol(YO.rol);
-    ACOPIOS=await q(sb.from('acopios').select('*, empresas(id,nit,nombre,activo)').order('nombre'));
+    ACOPIOS=await q(sb.from('acopios').select('*, empresas(id,nit,nombre,activo,logo,tema)').order('nombre'));
     if(esEmpresa())ACOPIOS=ACOPIOS.filter(a=>a.empresa_id===YO.empresa_id);else if(YO.rol!=='superadmin')ACOPIOS=ACOPIOS.filter(a=>a.id===YO.acopio_id);
     let id=YO.acopio_id;
     if(YO.rol==='superadmin'||esEmpresa()){let g='';try{g=localStorage.getItem('acopio_sel_'+YO.id)||''}catch(e){}id=ACOPIOS.some(a=>a.id===g)?g:(ACOPIOS[0]&&ACOPIOS[0].id)}
@@ -488,7 +548,7 @@ async function vEmpresa(){
 async function vAcopios(){
   cargando('Cargando acopios…');
   let us=[],vh=[],emps=[];
-  try{[ACOPIOS,emps,us,vh]=await Promise.all([q(sb.from('acopios').select('*, empresas(id,nit,nombre,activo)').order('nombre')),q(sb.from('empresas').select('*').order('nombre')),q(sb.from('perfiles').select('acopio_id,empresa_id,activo')),q(sb.from('viajes').select('acopio_id').eq('fecha',hoy()))])}catch(e){return}
+  try{[ACOPIOS,emps,us,vh]=await Promise.all([q(sb.from('acopios').select('*, empresas(id,nit,nombre,activo,logo,tema)').order('nombre')),q(sb.from('empresas').select('*').order('nombre')),q(sb.from('perfiles').select('acopio_id,empresa_id,activo')),q(sb.from('viajes').select('acopio_id').eq('fecha',hoy()))])}catch(e){return}
   if(vistaActual()!=='acopios')return;
   pintarCabecera();
   const cu=id=>us.filter(u=>u.acopio_id===id&&u.activo).length,cv=id=>vh.filter(v=>v.acopio_id===id).length;
@@ -535,6 +595,9 @@ document.addEventListener('click',async e=>{
   if(b.id==='salir'){await sb.auth.signOut();location.reload();return}
   if(b.id==='btnCuenta'){if(YO)vCuenta();return}
   if(d.entrar){location.hash='#inicio';await entrarAcopio(d.entrar);return}
+  if(b.id==='btnMas'){hojaMas();return}
+  if(b.id==='guardarMarca'){guardarMarca();return}
+  if(b.id==='quitarLogo'){marcaTmp.logo=null;pintarLogoPrev();return}
   if(d.er){empR=d.er;vEmpresa();return}
   if(d.esusp){if(ocupado)return;ocupado=true;try{const e=(await q(sb.from('empresas').select('*').eq('id',d.esusp)))[0];await q(sb.from('empresas').update({activo:!e.activo}).eq('id',e.id));toast(e.nombre+(e.activo?' suspendida':' reactivada'))}catch(e){}finally{ocupado=false}vAcopios();return}
   if(d.susp){if(ocupado)return;const a=ACOPIOS.find(x=>x.id===d.susp);ocupado=true;try{await q(sb.from('acopios').update({activo:!a.activo}).eq('id',a.id));toast(a.nombre+(a.activo?' suspendido':' reactivado'))}catch(e){}finally{ocupado=false}vAcopios();return}
@@ -567,6 +630,8 @@ document.addEventListener('click',async e=>{
 document.addEventListener('change',async e=>{
   const t=e.target,d=t.dataset;
   try{
+    if(t.id==='inLogo'){try{marcaTmp.logo=await leerLogo(t.files[0]);pintarLogoPrev();toast('Logo listo: pulsa Guardar marca')}catch(err){toast(err.message)}t.value='';return}
+    if(t.name==='tema'&&marcaTmp){marcaTmp.tema=t.value;document.documentElement.dataset.tema=t.value;return}
     if(t.id==='selAcopio'){location.hash='#inicio';await entrarAcopio(t.value)}
     else if(t.id==='selMina'){bState.mina=t.value;bState.tipo=null;vBascula()}
     else if(t.id==='selSal'){bState.salidaId=t.value||null;const v=DB.viajes.find(x=>x.id===t.value);if(v&&V(v.placa))BasculaSimulada.subir(Math.round((V(v.placa).tara+(rnd()*2-1)*80)/10)*10);vBascula()}

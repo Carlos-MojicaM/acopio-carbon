@@ -26,13 +26,14 @@ const cargando=t=>{$('#view').innerHTML='<div class="card"><p class="mut">'+esc(
 /* ============ Supabase ============ */
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 async function q(p){const{data,error}=await p;if(error){toast('Error: '+error.message);throw error}return data}
-let DB={tipos:[],proveedores:[],minas:[],vehiculos:[],pilas:[],viajes:[],meta:1400},YO=null;
+let DB={tipos:[],proveedores:[],minas:[],vehiculos:[],pilas:[],viajes:[],meta:1400},YO=null,AC=null,ACOPIOS=[],canal=null;
+const ACID=()=>AC&&AC.id;
 const T=id=>DB.tipos.find(t=>t.id===id)||{id,nombre:id,precio:0,spec:{mv:[0,0],hum:0,cen:0,az:0,fsi:0}};
 const P=id=>DB.proveedores.find(p=>p.id===id)||{id,nombre:'(desconocido)',nit:'',rucomVence:'2999-01-01'};
 const M=id=>DB.minas.find(m=>m.id===id)||{id,nombre:'(desconocida)',titulo:'',municipio:'',tipos:[],tituloVence:'2999-01-01'};
 const V=pl=>DB.vehiculos.find(v=>v.placa===pl);
 const PI=id=>DB.pilas.find(p=>p.id===id)||{id,nombre:id};
-const mapTipo=r=>({id:r.id,nombre:r.nombre,precio:+r.precio_ton,spec:{mv:[+r.volatiles_min,+r.volatiles_max],hum:+r.humedad_max,cen:+r.cenizas_max,az:+r.azufre_max,fsi:+r.fsi_min}});
+const mapTipo=(r,e)=>({id:r.id,nombre:r.nombre,precio:+(e?e.precio_ton:0),spec:{mv:[+r.volatiles_min,+r.volatiles_max],hum:+(e?e.humedad_max:0),cen:+(e?e.cenizas_max:0),az:+(e?e.azufre_max:0),fsi:+(e?e.fsi_min:0)}});
 const mapProv=r=>({id:r.id,nombre:r.nombre,nit:r.nit,rucom:r.rucom,rucomVence:r.rucom_vence,tel:r.telefono});
 const mapMina=r=>({id:r.id,prov:r.proveedor_id,nombre:r.nombre,titulo:r.titulo,municipio:r.municipio,tituloVence:r.titulo_vence,tipos:r.tipos||[],def:r.tipo_defecto});
 const mapVeh=r=>({placa:r.placa,prov:r.proveedor_id,mina:r.mina_id,tara:r.tara_kg,clase:r.clase});
@@ -41,20 +42,25 @@ const mapLab=a=>{a=Array.isArray(a)?a[0]:a;return a?{hum:+a.humedad,cen:+a.ceniz
 const mapViaje=r=>{const d=new Date(r.hora_entrada);return{id:r.id,fecha:r.fecha,hora:pad(d.getHours())+':'+pad(d.getMinutes()),placa:r.placa,prov:r.proveedor_id,mina:r.mina_id,tipoDecl:r.tipo_declarado,pe:r.peso_entrada_kg,ps:r.peso_salida_kg,lab:mapLab(r.analisis_lab),pila:r.pila_id,cert:r.certificado_origen||'—'}};
 
 async function cargarMaestros(){
-  const [t,p,m,v,pi,c]=await Promise.all([q(sb.from('tipos_carbon').select('*').order('id')),q(sb.from('proveedores').select('*').order('nombre')),q(sb.from('minas').select('*').order('nombre')),
-    q(sb.from('vehiculos').select('*').order('placa')),q(sb.from('pilas').select('*').order('id')),q(sb.from('configuracion').select('*'))]);
-  DB.tipos=t.map(mapTipo);DB.proveedores=p.map(mapProv);DB.minas=m.map(mapMina);DB.vehiculos=v.map(mapVeh);DB.pilas=pi.map(mapPila);
+  const a=ACID();
+  const [t,e,p,m,v,pi,c]=await Promise.all([q(sb.from('tipos_carbon').select('*').order('id')),q(sb.from('especificaciones').select('*').eq('acopio_id',a)),
+    q(sb.from('proveedores').select('*').eq('acopio_id',a).order('nombre')),q(sb.from('minas').select('*').eq('acopio_id',a).order('nombre')),
+    q(sb.from('vehiculos').select('*').eq('acopio_id',a).order('placa')),q(sb.from('pilas').select('*').eq('acopio_id',a).order('nombre')),q(sb.from('configuracion').select('*').eq('acopio_id',a))]);
+  DB.tipos=t.map(r=>mapTipo(r,e.find(x=>x.tipo_id===r.id)));DB.proveedores=p.map(mapProv);DB.minas=m.map(mapMina);DB.vehiculos=v.map(mapVeh);DB.pilas=pi.map(mapPila);
   const meta=c.find(x=>x.clave==='meta_diaria_t');DB.meta=meta?Number(meta.valor):1400;
 }
 async function cargarViajes(){
-  const r=await q(sb.from('viajes').select('*, analisis_lab(*)').gte('fecha',addDays(hoy(),-30)).order('hora_entrada').limit(5000));
-  const abiertos=await q(sb.from('viajes').select('*, analisis_lab(*)').lt('fecha',addDays(hoy(),-30)).is('peso_salida_kg',null));
+  const a=ACID();
+  const r=await q(sb.from('viajes').select('*, analisis_lab(*)').eq('acopio_id',a).gte('fecha',addDays(hoy(),-30)).order('hora_entrada').limit(5000));
+  const abiertos=await q(sb.from('viajes').select('*, analisis_lab(*)').eq('acopio_id',a).lt('fecha',addDays(hoy(),-30)).is('peso_salida_kg',null));
   DB.viajes=abiertos.concat(r).map(mapViaje);
 }
 let recargaT=null;
 function suscribir(){
+  if(canal)sb.removeChannel(canal);
+  const f={schema:'public',filter:'acopio_id=eq.'+ACID()};
   const onCambio=()=>{clearTimeout(recargaT);recargaT=setTimeout(async()=>{await cargarViajes();const k=vistaActual();if(['inicio','patio','pagos'].includes(k))render();else if(k==='bascula'&&bState.modo==='salida'&&!bState.salidaId)vBascula()},700)};
-  sb.channel('acopio').on('postgres_changes',{event:'*',schema:'public',table:'viajes'},onCambio).on('postgres_changes',{event:'*',schema:'public',table:'analisis_lab'},onCambio).subscribe();
+  canal=sb.channel('acopio-'+ACID()).on('postgres_changes',{event:'*',table:'viajes',...f},onCambio).on('postgres_changes',{event:'*',table:'analisis_lab',...f},onCambio).subscribe();
 }
 
 /* ============ Reglas de calidad (copia de las del servidor, solo para sugerir; el servidor decide) ============ */
@@ -198,8 +204,8 @@ async function crearViaje(){
   const ve=V(bState.placa),m=M(bState.mina);if(!ve||!Bascula.estable||Bascula.peso<=0||ocupado)return;
   ocupado=true;const peso=Bascula.peso,cert=($('#inCert')||{}).value||null;
   try{
-    const r=await q(sb.from('viajes').insert({placa:ve.placa,proveedor_id:ve.prov,mina_id:m.id,tipo_declarado:bState.tipo,peso_entrada_kg:peso,certificado_origen:cert,origen_pesaje:'simulado'}).select('*, analisis_lab(*)').single());
-    sb.from('pesajes_bascula').insert({origen:'simulado',placa:ve.placa,tipo:'entrada',peso_kg:peso,viaje_id:r.id}).then(()=>{});
+    const r=await q(sb.from('viajes').insert({acopio_id:ACID(),placa:ve.placa,proveedor_id:ve.prov,mina_id:m.id,tipo_declarado:bState.tipo,peso_entrada_kg:peso,certificado_origen:cert,origen_pesaje:'simulado'}).select('*, analisis_lab(*)').single());
+    sb.from('pesajes_bascula').insert({acopio_id:ACID(),origen:'simulado',placa:ve.placa,tipo:'entrada',peso_kg:peso,viaje_id:r.id}).then(()=>{});
     const v=mapViaje(r);DB.viajes.push(v);bState={modo:'entrada',placa:'',mina:null,tipo:null,salidaId:null};BasculaSimulada.bajar();vBascula();
     modal(`<h2>Viaje creado</h2><p class="mut">Imprime dos etiquetas: una para el conductor y otra para la bolsa de la muestra.</p>
     <div class="ticket"><div class="qr">${qrSvg(v.id)}</div><dl class="kv" style="flex:1"><dt>Viaje</dt><dd>${esc(v.id)}</dd><dt>Placa</dt><dd>${esc(v.placa)}</dd><dt>Proveedor</dt><dd>${esc(P(v.prov).nombre)}</dd><dt>Tipo</dt><dd>${esc(T(v.tipoDecl).nombre)}</dd><dt>Peso entrada</dt><dd>${fKg(v.pe)}</dd></dl></div>
@@ -211,7 +217,7 @@ async function cerrarSalida(){
   if(Bascula.peso>=v.pe){toast('El peso de salida no puede ser mayor o igual al de entrada');return}
   ocupado=true;const peso=Bascula.peso;
   try{await q(sb.from('viajes').update({peso_salida_kg:peso,hora_salida:new Date().toISOString()}).eq('id',v.id));
-    sb.from('pesajes_bascula').insert({origen:'simulado',placa:v.placa,tipo:'salida',peso_kg:peso,viaje_id:v.id}).then(()=>{});
+    sb.from('pesajes_bascula').insert({acopio_id:ACID(),origen:'simulado',placa:v.placa,tipo:'salida',peso_kg:peso,viaje_id:v.id}).then(()=>{});
     v.ps=peso;bState.salidaId=null;BasculaSimulada.bajar();vBascula();toast(v.id+': peso neto '+fKg(neto(v)));
   }catch(e){}finally{ocupado=false}
 }
@@ -278,7 +284,7 @@ function vPagos(){
 
 function vMaestros(){
   const vence=d=>{const n=diasHasta(d);return n<0?'<span class="chip c-bad">Vencido</span>':n<=30?'<span class="chip c-warn">'+n+' días</span>':'<span class="chip c-ok">Vigente</span>'};
-  const puede=['admin','gerente'].includes(YO.rol);
+  const puede=['admin','gerente','superadmin'].includes(YO.rol);
   $('#view').innerHTML=`<h2>Fichas maestras</h2><p class="mut" style="margin-top:-6px">Se llenan una sola vez; cada viaje toma estos datos automáticamente.${puede?'':' Solo el administrador o el gerente pueden editarlas.'}</p>
   <details class="card" open><summary>Proveedores (${DB.proveedores.length})</summary><div class="scroll"><table class="stack"><thead><tr><th>Proveedor</th><th>NIT</th><th>RUCOM</th><th>RUCOM vence</th><th>Estado</th></tr></thead><tbody>
   ${DB.proveedores.map(p=>`<tr><td>${esc(p.nombre)}</td><td>${esc(p.nit)}</td><td>${esc(p.rucom)}</td><td><input type="date" data-rv="${p.id}" value="${esc(p.rucomVence)}" ${puede?'':'disabled'}></td><td>${vence(p.rucomVence)}</td></tr>`).join('')||'<tr><td colspan="5" class="mut">Sin proveedores.</td></tr>'}</tbody></table></div>
@@ -295,8 +301,8 @@ function vMaestros(){
   ${DB.tipos.map(t=>`<tr><td>${esc(t.nombre)}</td>${[['precio_ton',t.precio],['humedad_max',t.spec.hum],['cenizas_max',t.spec.cen],['azufre_max',t.spec.az],['fsi_min',t.spec.fsi]].map(([k,v])=>`<td><input type="number" step="any" data-tp="${t.id}" data-k="${k}" value="${v}" style="min-width:90px;text-align:right" ${puede?'':'disabled'}></td>`).join('')}</tr>`).join('')}</tbody></table></div>
   <p class="demo">Valores iniciales de prueba: cámbialos por los reales. Los castigos y rechazos los calcula el servidor con estas especificaciones.</p></details>
   ${puede?`<details class="card"><summary>Meta y pruebas</summary><div class="f2"><div><label for="inMeta">Meta diaria (toneladas)</label><input id="inMeta" type="number" value="${DB.meta}"></div></div>
-  <div class="row" style="margin-top:12px">${DB.proveedores.length?'':'<button id="seed">Cargar fichas de prueba</button>'}<button id="simDia">Simular 20 viajes de hoy</button></div>
-  <p class="demo">Las fichas de prueba llevan "(prueba)" en el nombre para borrarlas fácilmente antes de arrancar en real.</p></details>`:''}`;
+  <div class="row" style="margin-top:12px">${DB.proveedores.length?'':'<button id="seed">Cargar fichas de prueba</button>'}<button id="simDia">Simular 20 viajes de hoy</button>${['admin','superadmin'].includes(YO.rol)?'<button id="borrarDatos" style="color:var(--bad)">Borrar datos de este acopio</button>':''}</div>
+  <p class="demo">Las fichas de prueba llevan "(prueba)" en el nombre. "Borrar datos" elimina viajes, análisis, proveedores, minas y vehículos de este acopio; conserva usuarios, pilas, precios y especificaciones.</p></details>`:''}`;
 }
 
 /* ============ Datos de prueba en la base real ============ */
@@ -307,17 +313,17 @@ async function seedFichas(){
     const prov=await q(sb.from('proveedores').insert([
       ['Carbones del Alto Chicamocha (prueba)','901234567-1',240],['Minera San Cayetano (prueba)','900876111-4',18],['Coquizables La Esperanza (prueba)','901555320-8',400],
       ['Carbones Tópaga (prueba)','800432900-2',150],['Mineros de Lenguazaque (prueba)','900111222-5',300],['Minas El Tunal (prueba)','901999004-0',-6]
-    ].map(([n,nit,d],i)=>({nombre:n,nit,rucom:'RUCOM-PRUEBA-'+(i+1),rucom_vence:addDays(t,d)}))).select());
+    ].map(([n,nit,d],i)=>({acopio_id:ACID(),nombre:n,nit,rucom:'RUCOM-PRUEBA-'+(i+1),rucom_vence:addDays(t,d)}))).select());
     const pid=i=>prov[i].id;
     const mn=await q(sb.from('minas').insert([
       [0,'Mina La Chapa','FHM-081','Socha',900,['MV','BV'],'MV'],[0,'Mina El Mortiño','GCL-152','Socotá',1200,['BV'],'BV'],[1,'Mina San Cayetano','ECJ-091','Samacá',25,['AV','TE'],'AV'],
       [2,'Mina La Esperanza','HJL-207','Guachetá',700,['MV','AV'],'MV'],[3,'Mina Las Brisas','DKO-114','Tópaga',500,['MV'],'MV'],[4,'Mina El Volcán','IGQ-330','Lenguazaque',800,['AV','MV'],'AV'],
       [4,'Mina Santa Bárbara','IGQ-331','Cucunubá',650,['AV'],'AV'],[5,'Mina El Tunal','BJF-045','Tasco',300,['BV','MV'],'BV']
-    ].map(([p,n,ti,mu,d,tp,df])=>({proveedor_id:pid(p),nombre:n,titulo:ti,municipio:mu,departamento:mu==='Guachetá'||mu==='Lenguazaque'||mu==='Cucunubá'?'Cundinamarca':'Boyacá',titulo_vence:addDays(t,d),tipos:tp,tipo_defecto:df}))).select());
+    ].map(([p,n,ti,mu,d,tp,df])=>({acopio_id:ACID(),proveedor_id:pid(p),nombre:n,titulo:ti,municipio:mu,departamento:mu==='Guachetá'||mu==='Lenguazaque'||mu==='Cucunubá'?'Cundinamarca':'Boyacá',titulo_vence:addDays(t,d),tipos:tp,tipo_defecto:df}))).select());
     const vehs=[['TSK412',0,12400,'Doble troque'],['TSK877',0,12650,'Doble troque'],['SXT220',0,15600,'Tractomula'],['BXK301',1,12300,'Doble troque'],['UAB118',2,12800,'Doble troque'],['UAB560',2,12550,'Doble troque'],
       ['GHP904',3,15400,'Tractomula'],['GHP317',3,12450,'Doble troque'],['WDE233',4,12700,'Doble troque'],['WDE781',4,15800,'Tractomula'],['LNZ045',5,12600,'Doble troque'],['LNZ812',5,12350,'Doble troque'],
       ['CCB509',6,12500,'Doble troque'],['TAS119',7,12900,'Doble troque'],['SOG622',1,15550,'Tractomula'],['BYC330',3,12750,'Doble troque']];
-    await q(sb.from('vehiculos').insert(vehs.map(([pl,mi,ta,cl])=>({placa:pl,proveedor_id:mn[mi].proveedor_id,mina_id:mn[mi].id,tara_kg:ta,clase:cl}))));
+    await q(sb.from('vehiculos').insert(vehs.map(([pl,mi,ta,cl])=>({acopio_id:ACID(),placa:pl,proveedor_id:mn[mi].proveedor_id,mina_id:mn[mi].id,tara_kg:ta,clase:cl}))));
     await cargarMaestros();toast('Fichas de prueba cargadas');
   }catch(e){}finally{ocupado=false;render()}
 }
@@ -333,7 +339,7 @@ async function simularDia(n){
       const carga=v.clase==='Tractomula'?30000+rnd()*4200:16200+rnd()*3200,pe=Math.round((v.tara+carga)/10)*10,ps=Math.round((v.tara+(rnd()*2-1)*90)/10)*10;
       const d=new Date();d.setHours(Math.floor(h),Math.floor((h%1)*60),0,0);const resta=n-i,lab=labSimulado(real),ev=evaluar(lab);
       const conSalida=resta>1,conLab=resta>3,conPila=resta>4;
-      filas.push({placa:v.placa,proveedor_id:v.prov,mina_id:m.id,tipo_declarado:decl,peso_entrada_kg:pe,peso_salida_kg:conSalida?ps:null,hora_entrada:d.toISOString(),hora_salida:conSalida?new Date(d.getTime()+40*60000).toISOString():null,
+      filas.push({acopio_id:ACID(),placa:v.placa,proveedor_id:v.prov,mina_id:m.id,tipo_declarado:decl,peso_entrada_kg:pe,peso_salida_kg:conSalida?ps:null,hora_entrada:d.toISOString(),hora_salida:conSalida?new Date(d.getTime()+40*60000).toISOString():null,
         fecha:hoy(),pila_id:conPila?((DB.pilas.find(p=>p.tipo===(ev.sem==='R'?'TE':ev.tipoReal))||DB.pilas[0]||{}).id||null):null,certificado_origen:'CO-'+Math.floor(100000+rnd()*899999),origen_pesaje:'simulado'});
       labs.push(conLab?lab:null);
     });
@@ -345,17 +351,26 @@ async function simularDia(n){
 }
 
 /* ============ Sesión, roles y navegación ============ */
-const vistas={inicio:vInicio,bascula:vBascula,laboratorio:vLab,patio:vPatio,pagos:vPagos,maestros:vMaestros};
-const PERMISOS={admin:['inicio','bascula','laboratorio','patio','pagos','maestros'],gerente:['inicio','bascula','laboratorio','patio','pagos','maestros'],
-  bascula:['bascula','inicio','maestros'],laboratorio:['laboratorio','inicio'],patio:['patio','inicio'],contabilidad:['pagos','inicio'],proveedor:['inicio']};
-const permitidas=()=>YO?PERMISOS[YO.rol]||[]:[];
+const ROLES={admin:'Administrador del acopio',gerente:'Gerente',bascula:'Báscula',laboratorio:'Laboratorio',patio:'Patio',contabilidad:'Contabilidad'};
+const vistas={inicio:vInicio,bascula:vBascula,laboratorio:vLab,patio:vPatio,pagos:vPagos,maestros:vMaestros,usuarios:vUsuarios,acopios:vAcopios};
+const PERMISOS={superadmin:['inicio','bascula','laboratorio','patio','pagos','maestros','usuarios','acopios'],admin:['inicio','bascula','laboratorio','patio','pagos','maestros','usuarios'],
+  gerente:['inicio','pagos','maestros'],bascula:['bascula','inicio'],laboratorio:['laboratorio','inicio'],patio:['patio','inicio'],contabilidad:['pagos','inicio']};
+const permitidas=()=>{if(!YO)return[];const p=PERMISOS[YO.rol]||[];return AC?p:p.filter(k=>k==='acopios')};
 const vistaActual=()=>{const k=(location.hash||'').slice(1),p=permitidas();return p.includes(k)?k:p[0]};
+(function(){const nav=$('#tabs');[['usuarios','Usuarios'],['acopios','Acopios']].forEach(([h,t])=>{const a=document.createElement('a');a.href='#'+h;a.textContent=t;a.style.display='none';nav.appendChild(a)})})();
 function render(){
   if(!YO)return vLogin();
   const k=vistaActual(),p=permitidas();
   document.querySelectorAll('#tabs a').forEach(a=>{const h=a.getAttribute('href').slice(1);a.style.display=p.includes(h)?'':'none';a.classList.toggle('on',h===k)});
-  if(!k){$('#view').innerHTML='<div class="card"><p>Tu usuario no tiene un rol asignado. Pide al administrador que lo configure.</p></div>';return}
+  pintarCabecera();
+  if(!k){$('#view').innerHTML='<div class="card"><h3>Sin acceso</h3><p>Tu usuario está inactivo, no tiene rol o tu acopio está suspendido. Comunícate con el administrador.</p></div>';return}
   vistas[k]();
+}
+function pintarCabecera(){
+  const sub=$('header .sub');if(!sub)return;
+  if(YO&&YO.rol==='superadmin'&&ACOPIOS.length){
+    sub.innerHTML='<select id="selAcopio" aria-label="Acopio" style="min-height:32px;padding:0 8px;font-size:14px;background:#2a2d31;color:#fff;border-color:#444;max-width:260px">'+ACOPIOS.map(a=>`<option value="${a.id}" ${AC&&a.id===AC.id?'selected':''}>${esc(a.nombre)}${a.activo?'':' (suspendido)'}</option>`).join('')+'</select>';
+  }else sub.textContent=AC?AC.nombre:'Recepción de carbón metalúrgico';
 }
 function vLogin(){
   document.querySelectorAll('#tabs a').forEach(a=>a.style.display='none');
@@ -364,25 +379,100 @@ function vLogin(){
   <label for="lgP" style="margin-top:10px">Contraseña</label><input id="lgP" name="pass" type="password" autocomplete="current-password" required>
   <button class="pri" style="width:100%;margin-top:14px">Ingresar</button></form></div>`;
 }
+async function entrarAcopio(id){
+  AC=ACOPIOS.find(a=>a.id===id)||null;
+  if(YO.rol==='superadmin'){try{localStorage.setItem('acopio_sel',id||'')}catch(e){}}
+  if(!AC){render();return}
+  cargando('Cargando '+AC.nombre+'…');bState={modo:'entrada',placa:'',mina:null,tipo:null,salidaId:null};labSel=null;pagoSel=null;
+  await Promise.all([cargarMaestros(),cargarViajes()]);suscribir();render();
+}
 async function iniciarSesion(){
   const{data:{session}}=await sb.auth.getSession();
   if(!session){YO=null;render();return}
   cargando();
   try{
     const pf=await q(sb.from('perfiles').select('*').eq('id',session.user.id).maybeSingle());
-    if(!pf){$('#view').innerHTML=`<div class="card"><h3>Usuario sin perfil</h3><p>Ingresaste como ${esc(session.user.email)}, pero este usuario no tiene un rol asignado en la tabla <b>perfiles</b>.</p><button id="salir">Salir</button></div>`;return}
-    YO={...pf,email:session.user.email};
-    await Promise.all([cargarMaestros(),cargarViajes()]);suscribir();
-    let b=$('#btnSalir');if(!b){b=document.createElement('button');b.id='btnSalir';b.textContent='Salir';b.style.cssText='margin-left:8px;min-height:36px;background:transparent;color:#d8dadd;border-color:#ffffff33';$('header .wrap').appendChild(b)}
-    b.title=YO.nombre+' · '+YO.rol;render();
+    let b=$('#btnCuenta');if(!b){b=document.createElement('button');b.id='btnCuenta';b.textContent='Cuenta';b.style.cssText='margin-left:8px;min-height:36px;background:transparent;color:#d8dadd;border-color:#ffffff33';$('header .wrap').appendChild(b)}
+    if(!pf||!pf.activo){YO={rol:'-',nombre:session.user.email,email:session.user.email};AC=null;render();return}
+    YO={...pf,email:session.user.email};b.title=YO.nombre+' · '+(YO.rol==='superadmin'?'Superadministrador':ROLES[YO.rol]);
+    ACOPIOS=await q(sb.from('acopios').select('*').order('nombre'));
+    let id=YO.acopio_id;
+    if(YO.rol==='superadmin'){let g='';try{g=localStorage.getItem('acopio_sel')||''}catch(e){}id=ACOPIOS.some(a=>a.id===g)?g:(ACOPIOS[0]&&ACOPIOS[0].id)}
+    await entrarAcopio(id);
   }catch(e){$('#view').innerHTML='<div class="card"><p>No se pudo cargar la información. Revisa tu conexión y recarga la página.</p></div>'}
+}
+function vCuenta(){
+  modal(`<div class="row" style="justify-content:space-between"><h2>Mi cuenta</h2><button data-close>Cerrar</button></div>
+  <dl class="kv"><dt>Nombre</dt><dd>${esc(YO.nombre)}</dd><dt>Correo</dt><dd>${esc(YO.email)}</dd><dt>Rol</dt><dd>${esc(YO.rol==='superadmin'?'Superadministrador':ROLES[YO.rol]||'Sin rol')}</dd><dt>Acopio</dt><dd>${esc(AC?AC.nombre:'—')}</dd></dl>
+  <h3 style="margin-top:16px">Cambiar contraseña</h3><form id="fPass"><label for="np1">Nueva contraseña (mínimo 8 caracteres)</label><input id="np1" name="p1" type="password" minlength="8" required autocomplete="new-password">
+  <label for="np2" style="margin-top:8px">Repetir contraseña</label><input id="np2" name="p2" type="password" minlength="8" required autocomplete="new-password">
+  <button class="pri" style="margin-top:10px">Guardar contraseña</button></form>
+  <button id="salir" style="margin-top:16px;width:100%">Cerrar sesión</button>`);
+}
+
+/* ============ Usuarios del acopio (administrador) ============ */
+// Cliente aparte para registrar usuarios sin cerrar la sesión de quien los crea.
+const sbAlta=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'acopio-alta'}});
+async function crearUsuario(acopioId,nombre,email,clave,rol){
+  if(clave.length<8)throw new Error('La contraseña debe tener al menos 8 caracteres');
+  const{data,error}=await sbAlta.auth.signUp({email,password:clave});
+  if(error)throw new Error(error.message.includes('registered')?'Ese correo ya está registrado':error.message);
+  if(!data.user||(data.user.identities&&data.user.identities.length===0))throw new Error('Ese correo ya está registrado');
+  await sbAlta.auth.signOut().catch(()=>{});
+  const{error:e2}=await sb.from('perfiles').insert({id:data.user.id,acopio_id:acopioId,nombre,email,rol});
+  if(e2)throw new Error(e2.message);
+}
+let USUARIOS=[];
+async function vUsuarios(){
+  cargando('Cargando usuarios…');
+  try{USUARIOS=await q(sb.from('perfiles').select('*').eq('acopio_id',ACID()).order('nombre'))}catch(e){return}
+  if(vistaActual()!=='usuarios')return;
+  $('#view').innerHTML=`<h2>Usuarios de ${esc(AC.nombre)}</h2><p class="mut" style="margin-top:-6px">Cada persona entra con su correo y solo ve las pantallas de su rol.</p>
+  <div class="card"><div class="scroll"><table class="stack"><thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Estado</th></tr></thead><tbody>
+  ${USUARIOS.map(u=>`<tr><td>${esc(u.nombre)}${u.id===YO.id?' <span class="chip c-n">tú</span>':''}</td><td>${esc(u.email||'')}</td>
+   <td><select data-urol="${u.id}" ${u.id===YO.id?'disabled':''}>${Object.entries(ROLES).map(([k,l])=>`<option value="${k}" ${k===u.rol?'selected':''}>${l}</option>`).join('')}</select></td>
+   <td><button data-uact="${u.id}" ${u.id===YO.id?'disabled':''}>${u.activo?'Desactivar':'Activar'}</button> ${u.activo?'<span class="chip c-ok">Activo</span>':'<span class="chip c-bad">Inactivo</span>'}</td></tr>`).join('')||'<tr><td colspan="4" class="mut">Sin usuarios.</td></tr>'}
+  </tbody></table></div></div>
+  <div class="card"><h3>Agregar usuario</h3><form id="fU" class="f2"><input name="nombre" placeholder="Nombre completo" required><input name="email" type="email" placeholder="Correo" required autocomplete="off">
+  <input name="clave" type="text" placeholder="Contraseña inicial (mín. 8)" minlength="8" required autocomplete="off"><select name="rol">${Object.entries(ROLES).map(([k,l])=>`<option value="${k}" ${k==='bascula'?'selected':''}>${l}</option>`).join('')}</select><button class="dark">Crear usuario</button></form>
+  <p class="demo">Entrega la contraseña inicial a la persona; ella puede cambiarla en "Cuenta". Un usuario desactivado no puede entrar. Si alguien olvida su contraseña, desactívalo y crea uno nuevo, o pide al soporte que la restablezca.</p></div>`;
+}
+
+/* ============ Acopios (superadministrador) ============ */
+async function vAcopios(){
+  cargando('Cargando acopios…');
+  let us=[],vh=[];
+  try{[ACOPIOS,us,vh]=await Promise.all([q(sb.from('acopios').select('*').order('nombre')),q(sb.from('perfiles').select('acopio_id,activo')),q(sb.from('viajes').select('acopio_id').eq('fecha',hoy()))])}catch(e){return}
+  if(vistaActual()!=='acopios')return;
+  pintarCabecera();
+  const cu=id=>us.filter(u=>u.acopio_id===id&&u.activo).length,cv=id=>vh.filter(v=>v.acopio_id===id).length;
+  $('#view').innerHTML=`<h2>Acopios (${ACOPIOS.length})</h2><p class="mut" style="margin-top:-6px">Cada acopio es una empresa independiente: sus datos solo los ve su gente. Tú los ves todos.</p>
+  <div class="card"><div class="scroll"><table class="stack"><thead><tr><th>Código</th><th>Acopio</th><th>Municipio</th><th class="num">Usuarios</th><th class="num">Viajes hoy</th><th>Estado</th><th>Acción</th></tr></thead><tbody>
+  ${ACOPIOS.map(a=>`<tr><td><b>${esc(a.codigo)}</b></td><td>${esc(a.nombre)}</td><td>${esc(a.municipio||'')}</td><td class="num">${cu(a.id)}</td><td class="num">${cv(a.id)}</td>
+   <td>${a.activo?'<span class="chip c-ok">Activo</span>':'<span class="chip c-bad">Suspendido</span>'}</td>
+   <td><div class="row"><button class="pri" data-entrar="${a.id}">Entrar</button><button data-susp="${a.id}">${a.activo?'Suspender':'Reactivar'}</button></div></td></tr>`).join('')||'<tr><td colspan="7" class="mut">Aún no hay acopios. Crea el primero abajo.</td></tr>'}
+  </tbody></table></div></div>
+  <div class="card"><h3>Nuevo acopio</h3><form id="fA"><div class="f2">
+   <div><label>Nombre del acopio</label><input name="nombre" required></div><div><label>Código (2 a 6 letras o números)</label><input name="codigo" required maxlength="6" pattern="[A-Za-z0-9]{2,6}" style="text-transform:uppercase" placeholder="Ej. SAM"></div>
+   <div><label>NIT</label><input name="nit"></div><div><label>Municipio</label><input name="municipio"></div></div>
+   <h3 style="margin-top:14px">Administrador del acopio</h3><div class="f2">
+   <div><label>Nombre</label><input name="anombre" required></div><div><label>Correo</label><input name="aemail" type="email" required autocomplete="off"></div>
+   <div><label>Contraseña inicial (mín. 8)</label><input name="aclave" type="text" minlength="8" required autocomplete="off"></div></div>
+   <button class="pri" style="margin-top:12px">Crear acopio y su administrador</button></form>
+   <p class="demo">El código va al inicio del número de cada viaje (por ejemplo SAM-20261205-001) y no se puede repetir. Al crear el acopio se cargan precios, especificaciones y pilas iniciales que su administrador puede ajustar.</p></div>`;
 }
 
 /* ============ Eventos ============ */
 window.addEventListener('hashchange',()=>{window.scrollTo(0,0);render()});
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button,[data-v],[data-pp]');if(!b)return;const d=b.dataset;
-  if(b.id==='salir'||b.id==='btnSalir'){await sb.auth.signOut();location.reload();return}
+  if(b.id==='salir'){await sb.auth.signOut();location.reload();return}
+  if(b.id==='btnCuenta'){if(YO)vCuenta();return}
+  if(d.entrar){location.hash='#inicio';await entrarAcopio(d.entrar);return}
+  if(d.susp){if(ocupado)return;const a=ACOPIOS.find(x=>x.id===d.susp);ocupado=true;try{await q(sb.from('acopios').update({activo:!a.activo}).eq('id',a.id));toast(a.nombre+(a.activo?' suspendido':' reactivado'))}catch(e){}finally{ocupado=false}vAcopios();return}
+  if(d.uact){if(ocupado)return;const u=USUARIOS.find(x=>x.id===d.uact);ocupado=true;try{await q(sb.from('perfiles').update({activo:!u.activo}).eq('id',u.id));toast(u.nombre+(u.activo?' desactivado':' activado'))}catch(e){}finally{ocupado=false}vUsuarios();return}
+  if(b.id==='borrarDatos'){modal(`<h2>¿Borrar los datos de ${esc(AC.nombre)}?</h2><p>Se eliminan todos los viajes, análisis, proveedores, minas y vehículos de este acopio. Se conservan usuarios, pilas, precios y especificaciones. No se puede deshacer.</p><div class="row"><button class="pri" id="borrarOk" style="background:var(--bad);border-color:var(--bad)">Sí, borrar</button><button data-close>Cancelar</button></div>`);return}
+  if(b.id==='borrarOk'){if(ocupado)return;ocupado=true;cerrar();cargando('Borrando…');try{await q(sb.rpc('borrar_datos_acopio',{ac:ACID()}));toast('Datos borrados')}catch(e){}finally{ocupado=false}await entrarAcopio(ACID());return}
   if(d.r){rango=d.r;vInicio()}
   else if(b.id==='btnWa')resumenWa();
   else if(d.v)fichaViaje(d.v);
@@ -409,13 +499,15 @@ document.addEventListener('click',async e=>{
 document.addEventListener('change',async e=>{
   const t=e.target,d=t.dataset;
   try{
-    if(t.id==='selMina'){bState.mina=t.value;bState.tipo=null;vBascula()}
+    if(t.id==='selAcopio'){location.hash='#inicio';await entrarAcopio(t.value)}
+    else if(t.id==='selMina'){bState.mina=t.value;bState.tipo=null;vBascula()}
     else if(t.id==='selSal'){bState.salidaId=t.value||null;const v=DB.viajes.find(x=>x.id===t.value);if(v&&V(v.placa))BasculaSimulada.subir(Math.round((V(v.placa).tara+(rnd()*2-1)*80)/10)*10);vBascula()}
     else if(t.id==='selLab'){labSel=t.value||null;vLab()}
     else if(d.rv){await q(sb.from('proveedores').update({rucom_vence:t.value}).eq('id',d.rv));P(d.rv).rucomVence=t.value;toast('Fecha actualizada');vMaestros()}
     else if(d.tv){await q(sb.from('minas').update({titulo_vence:t.value}).eq('id',d.tv));M(d.tv).tituloVence=t.value;toast('Fecha actualizada');vMaestros()}
-    else if(d.tp){await q(sb.from('tipos_carbon').update({[d.k]:Number(t.value)}).eq('id',d.tp));await cargarMaestros();toast('Guardado')}
-    else if(t.id==='inMeta'){const v=Math.max(1,Number(t.value)||1);await q(sb.from('configuracion').upsert({clave:'meta_diaria_t',valor:v}));DB.meta=v;toast('Meta guardada')}
+    else if(d.tp){await q(sb.from('especificaciones').update({[d.k]:Number(t.value)}).eq('acopio_id',ACID()).eq('tipo_id',d.tp));await cargarMaestros();toast('Guardado')}
+    else if(d.urol){const u=USUARIOS.find(x=>x.id===d.urol);await q(sb.from('perfiles').update({rol:t.value}).eq('id',u.id));u.rol=t.value;toast(u.nombre+': '+ROLES[t.value])}
+    else if(t.id==='inMeta'){const v=Math.max(1,Number(t.value)||1);await q(sb.from('configuracion').upsert({acopio_id:ACID(),clave:'meta_diaria_t',valor:v}));DB.meta=v;toast('Meta guardada')}
   }catch(err){}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='inPl'){e.preventDefault();identificar(e.target.value)}if(e.key==='Escape')cerrar()});
@@ -425,11 +517,18 @@ document.addEventListener('submit',async e=>{
   const x=new FormData(f),btn=f.querySelector('button.pri,button.dark');if(btn)btn.disabled=true;ocupado=true;
   try{
     if(f.id==='fLogin'){const{error}=await sb.auth.signInWithPassword({email:String(x.get('email')).trim(),password:String(x.get('pass'))});if(error){toast(error.message==='Invalid login credentials'?'Correo o contraseña incorrectos':error.message);return}ocupado=false;await iniciarSesion();return}
-    if(f.id==='fP'){await q(sb.from('proveedores').insert({nombre:x.get('nombre'),nit:x.get('nit'),rucom:x.get('rucom'),rucom_vence:x.get('vence')}));await cargarMaestros();toast('Proveedor agregado');vMaestros()}
+    if(f.id==='fPass'){if(x.get('p1')!==x.get('p2')){toast('Las contraseñas no coinciden');return}const{error}=await sb.auth.updateUser({password:String(x.get('p1'))});if(error){toast('Error: '+error.message);return}cerrar();toast('Contraseña actualizada');return}
+    if(f.id==='fU'){try{await crearUsuario(ACID(),String(x.get('nombre')).trim(),String(x.get('email')).trim().toLowerCase(),String(x.get('clave')),String(x.get('rol')));toast('Usuario creado');ocupado=false;vUsuarios()}catch(err){toast(err.message)}return}
+    if(f.id==='fA'){const codigo=String(x.get('codigo')).toUpperCase().trim();let nuevo;
+      try{nuevo=await q(sb.from('acopios').insert({nombre:String(x.get('nombre')).trim(),codigo,nit:x.get('nit')||null,municipio:x.get('municipio')||null}).select().single())}catch(err){return}
+      try{await crearUsuario(nuevo.id,String(x.get('anombre')).trim(),String(x.get('aemail')).trim().toLowerCase(),String(x.get('aclave')),'admin');toast('Acopio '+codigo+' creado con su administrador')}
+      catch(err){toast('Acopio creado, pero no el administrador: '+err.message)}
+      ocupado=false;await vAcopios();return}
+    if(f.id==='fP'){await q(sb.from('proveedores').insert({acopio_id:ACID(),nombre:x.get('nombre'),nit:x.get('nit'),rucom:x.get('rucom'),rucom_vence:x.get('vence')}));await cargarMaestros();toast('Proveedor agregado');vMaestros()}
     if(f.id==='fM'){const tipos=x.getAll('tipos');let def=String(x.get('def'));if(!tipos.includes(def))tipos.push(def);
-      await q(sb.from('minas').insert({proveedor_id:x.get('prov'),nombre:x.get('nombre'),titulo:x.get('titulo'),municipio:x.get('municipio'),titulo_vence:x.get('vence'),tipos,tipo_defecto:def}));await cargarMaestros();toast('Mina agregada');vMaestros()}
+      await q(sb.from('minas').insert({acopio_id:ACID(),proveedor_id:x.get('prov'),nombre:x.get('nombre'),titulo:x.get('titulo'),municipio:x.get('municipio'),titulo_vence:x.get('vence'),tipos,tipo_defecto:def}));await cargarMaestros();toast('Mina agregada');vMaestros()}
     if(f.id==='fV'){const placa=String(x.get('placa')).toUpperCase().replace(/[^A-Z0-9]/g,'');if(V(placa)){toast('Esa placa ya existe');return}const mi=M(x.get('mina'));
-      await q(sb.from('vehiculos').insert({placa,proveedor_id:mi.prov,mina_id:mi.id,tara_kg:Number(x.get('tara')),clase:String(x.get('clase'))}));await cargarMaestros();cerrar();toast('Vehículo '+placa+' registrado');
+      await q(sb.from('vehiculos').insert({acopio_id:ACID(),placa,proveedor_id:mi.prov,mina_id:mi.id,tara_kg:Number(x.get('tara')),clase:String(x.get('clase'))}));await cargarMaestros();cerrar();toast('Vehículo '+placa+' registrado');
       ocupado=false;if(vistaActual()==='bascula')identificar(placa);else render()}
   }catch(err){}finally{ocupado=false;if(btn&&document.body.contains(btn))btn.disabled=false}
 });

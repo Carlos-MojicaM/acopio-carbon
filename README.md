@@ -1,6 +1,6 @@
 # Acopio de Carbón
 
-App web para la recepción de carbón metalúrgico en el centro de acopio: báscula, laboratorio, patio, pagos a proveedores y dashboard del gerente.
+App web **multi-acopio** para la recepción de carbón metalúrgico: báscula, laboratorio, patio, pagos a proveedores y dashboard del gerente. Cada acopio es una empresa independiente con sus propios usuarios y datos; el superadministrador da de alta acopios y hace el soporte.
 
 - **Datos:** Supabase (PostgreSQL). El esquema está en `supabase/esquema.sql`.
 - **App:** `index.html` + `app.js`, publicada con GitHub Pages.

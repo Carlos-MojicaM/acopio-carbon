@@ -97,7 +97,7 @@ function alertas(vs){
   DB.minas.forEach(m=>{const d=diasHasta(m.tituloVence);if(d<0)a.push(['bad','Título '+m.titulo+' ('+m.nombre+') vencido. Recepción bloqueada.']);else if(d<=30)a.push(['warn','Título '+m.titulo+' ('+m.nombre+') vence en '+d+' días.'])});
   const ahora=new Date(),hm=ahora.getHours()*60+ahora.getMinutes();
   vs.slice().reverse().forEach(v=>{
-    if(v.lab&&v.lab.sem==='R')a.push(['bad',v.id+' · '+P(v.prov).nombre+': rechazado por calidad (cenizas '+f1(v.lab.cen)+' %, azufre '+f1(v.lab.az)+' %).',v.id]);
+    if(v.lab&&v.lab.sem==='R')a.push(['bad',v.id+', '+P(v.prov).nombre+': rechazado por calidad (cenizas '+f1(v.lab.cen)+' %, azufre '+f1(v.lab.az)+' %).',v.id]);
     if(v.lab&&v.lab.tipoReal!==v.tipoDecl)a.push(['warn',v.id+': se declaró '+T(v.tipoDecl).nombre.toLowerCase()+' y el laboratorio indica '+T(v.lab.tipoReal).nombre.toLowerCase()+'.',v.id]);
     if(v.ps==null&&v.fecha===hoy()){const[h,m]=v.hora.split(':').map(Number);if(hm-(h*60+m)>120)a.push(['warn',v.id+' ('+v.placa+') lleva más de 2 horas sin pesaje de salida.',v.id])}
     const ve=V(v.placa);if(ve&&v.ps!=null&&Math.abs(v.ps-ve.tara)/ve.tara>.04)a.push(['warn',v.id+': la tara pesada ('+fKg(v.ps)+') difiere más de 4 % de la registrada.',v.id]);
@@ -120,61 +120,74 @@ function datosGerente(){
     {k:'pag',n:'Pagados',vs:vs.filter(v=>v.liq&&pag.has(v.liq)),falta:vs.filter(v=>v.liq&&!pag.has(v.liq)),fl:'liquidados sin pagar'}];
   return{t,vs,done,etapas};
 }
+let mezcla='tipo';
+const COLS=['k1','k2','k3','k4','k5'];
+function alertaFila(c,tx,id){const i=tx.indexOf(': '),t=i>0&&i<60?'<b>'+esc(tx.slice(0,i))+'</b>'+esc(tx.slice(i+2)):esc(tx);
+  return id?`<button class="al ${c}" data-v="${esc(id)}">${svg(c==='bad'?'x':'warn')}<span>${t}</span></button>`:`<div class="al ${c}">${svg(c==='bad'?'x':'warn')}<span>${t}</span></div>`}
+function vjFila(v,conFecha){const e=estado(v);return`<button class="vj" data-v="${esc(v.id)}"><span class="pla">${esc(v.placa)}</span><span class="d"><b>${esc(P(v.prov).nombre)}</b>${conFecha?esc(v.fecha.slice(5))+' ':''}${esc(v.hora)}, tipo ${esc(tipoDe(v))}<span class="chips">${conFecha&&v.lab?semChip(v.lab):''}<span class="chip ${e[1]}">${e[0]}</span></span></span><span class="r">${v.ps!=null?fT(neto(v)):'<span class="mut">Sin neto</span>'}</span></button>`}
+function seccion(k,titulo,cuerpo,cls='',extra=''){return`<section class="p ${cls}" data-amp="${k}"><div class="ph"><h3>${esc(titulo)}</h3><span class="row" style="gap:4px">${extra}<button class="ex" data-amp="${k}" aria-label="Ampliar ${esc(titulo)}">${svg('amp')}</button></span></div>${cuerpo}</section>`}
 async function vInicio(){
   if(['admin','gerente','contabilidad'].includes(rolAc()))try{LIQG=await q(sb.from('liquidaciones').select('id,estado,valor_neto').eq('acopio_id',ACID()))}catch(e){LIQG=[]}
   if(vistaActual()!=='inicio')return;
-  const{t,vs,done,etapas}=datosGerente(),tons=sumT(done);
+  const{t,vs,done,etapas}=datosGerente(),tons=sumT(done),esHoy=rango==='hoy';
   const ayer=sumT(DB.viajes.filter(v=>v.fecha===addDays(t,-1)&&v.ps!=null));
-  const dias=rango==='hoy'?1:new Set(vs.map(v=>v.fecha)).size||1,meta=DB.meta*dias;
+  const dias=esHoy?1:new Set(vs.map(v=>v.fecha)).size||1,meta=DB.meta*dias,pct=meta?tons/1000/meta:0;
   const pend=vs.filter(v=>estado(v)[1]==='c-warn'),rech=vs.filter(v=>v.lab&&v.lab.sem==='R'),val=sumVal(done);
   const porTipo={},porOrigen={},porProv={};
   done.forEach(v=>{const tp=T(tipoDe(v)).nombre,m=M(v.mina),pn=P(v.prov).nombre;porTipo[tp]=(porTipo[tp]||0)+neto(v);porOrigen[m.municipio]=(porOrigen[m.municipio]||0)+neto(v);porProv[pn]=(porProv[pn]||0)+neto(v)});
   const qq={};done.filter(v=>v.lab).forEach(v=>{const k=v.lab.tipoReal;qq[k]=qq[k]||{w:0,hum:0,cen:0,mv:0,az:0,fsi:0};const w=neto(v);qq[k].w+=w;['hum','cen','mv','az','fsi'].forEach(x=>qq[k][x]+=v.lab[x]*w)});
-  const cell=(x,lim,mayor)=>{const bad=mayor?x>lim:x<lim;return'<td class="num" style="color:'+(bad?'var(--bad)':'inherit')+';font-weight:'+(bad?700:400)+'">'+f1(x)+'</td>'};
+  const cell=(x,lim,mayor)=>{const bad=mayor?x>lim:x<lim;return'<td class="num'+(bad?' x':'')+'">'+f1(x)+'</td>'};
   const qRows=DB.tipos.filter(tp=>qq[tp.id]).map(tp=>{const o=qq[tp.id],s=tp.spec,a=x=>o[x]/o.w;return'<tr><td>'+esc(tp.id)+'</td><td class="num">'+fT(o.w)+'</td>'+cell(a('hum'),s.hum,1)+cell(a('cen'),s.cen,1)+'<td class="num">'+f1(a('mv'))+'</td>'+cell(a('az'),s.az,1)+(s.fsi?cell(a('fsi'),s.fsi,0):'<td class="num">'+f1(a('fsi'))+'</td>')+'</tr>'}).join('');
-  const hrs=Array(13).fill(0);if(rango==='hoy')done.forEach(v=>{const h=+v.hora.slice(0,2);if(h>=6&&h<=18)hrs[h-6]+=neto(v)});const hmx=Math.max(...hrs,1);
+  const hrs=Array(13).fill(0);if(esHoy)done.forEach(v=>{const h=+v.hora.slice(0,2);if(h>=6&&h<=18)hrs[h-6]+=neto(v)});const hmx=Math.max(...hrs,1),hAhora=new Date().getHours();
   const stock=DB.pilas.map(p=>({p,t:sumT(DB.viajes.filter(v=>v.pila===p.id&&v.ps!=null))}));
   const al=alertas(vs),N=vs.length||1;
-  const amp=(k,titulo,cuerpo,extra='')=>`<section class="card amp" data-amp="${k}" tabindex="0" role="button" aria-label="Ampliar ${esc(titulo)}" ${extra}><div class="amp-h"><h3>${esc(titulo)}</h3><span class="amp-i" aria-hidden="true">${svgAmp}</span></div>${cuerpo}</section>`;
+  const fecha=new Date().toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'});
+  // Mezcla: tipo, origen o proveedor
+  const fuente=mezcla==='tipo'?porTipo:mezcla==='origen'?porOrigen:porProv,ampMz=mezcla==='tipo'?'tipo':mezcla==='origen'?'origen':'proveedores';
+  let ent=Object.entries(fuente).sort((a,b)=>b[1]-a[1]);if(ent.length>5){const resto=ent.slice(4).reduce((s,x)=>s+x[1],0);ent=ent.slice(0,4).concat([['Otros ('+(Object.keys(fuente).length-4)+')',resto]])}
+  const totMz=ent.reduce((s,x)=>s+x[1],0)||1;
+  const mzHtml=`<div class="mz" role="tablist" aria-label="Ver mezcla por">${[['tipo','Tipo'],['origen','Origen'],['proveedor','Proveedor']].map(([k,l])=>`<button role="tab" aria-selected="${mezcla===k}" data-mz="${k}" class="${mezcla===k?'on':''}">${l}</button>`).join('')}</div>`+
+    (ent.length?`<div class="stk" aria-hidden="true">${ent.map((x,i)=>`<s class="${COLS[i]}" style="width:${(x[1]/totMz*100).toFixed(1)}%"></s>`).join('')}</div>
+    <div class="leg">${ent.map((x,i)=>`<div><i class="${COLS[i]}"></i><span title="${esc(x[0])}">${esc(x[0])}</span><b>${fT(x[1])}</b><em>${Math.round(x[1]/totMz*100)} %</em></div>`).join('')}</div>`+(mezcla==='tipo'?'<p class="demo">Tipo según laboratorio; si aún no hay análisis, el declarado.</p>':''):'<p class="vacio">Sin datos en este periodo.</p>');
+  const rec=etapas.map((e,i)=>{const n=e.vs.length,f=e.falta.length;return`<button class="st" data-amp="etapa:${e.k}" aria-label="${esc(e.n)}: ${n} de ${vs.length}${f?', faltan '+f:''}"><i class="${f?'hold':n&&n===vs.length?'':'off'}">${i+1}</i><span class="n">${esc(e.n)}</span><span class="c">${n}<small> /${vs.length}</small><small style="display:block">${fT(sumT(e.vs))}</small></span><span class="bar"><s style="width:${(n/N*100).toFixed(1)}%"></s>${f?`<u style="width:${(f/N*100).toFixed(1)}%"></u>`:''}</span>${f?`<span class="gap">Faltan ${f}, ${esc(e.fl)}</span>`:(e.k!=='entrada'&&n?'<span class="gap ok">Completo</span>':'')}</button>`}).join('');
+  const C=2*Math.PI*50;
   $('#view').innerHTML=`
-  <div class="row" style="justify-content:space-between;margin-bottom:12px">
-    <div><h1 style="font-size:clamp(26px,4vw,36px)">${rango==='hoy'?'Hoy se han recibido '+fT(tons):'Recibido en '+(rango==='7'?'7':'30')+' días: '+fT(tons)}</h1>
-    <div class="mut">${new Date().toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'})}. Toca cualquier ficha para ver el detalle.</div></div>
-    <div class="row"><div class="seg" role="group" aria-label="Periodo">${[['hoy','Hoy'],['7','7 días'],['30','30 días']].map(([k,l])=>`<button data-r="${k}" class="${rango===k?'on':''}">${l}</button>`).join('')}</div>
-    <button class="pri" id="btnWa">Resumen WhatsApp</button></div>
-  </div>
+  <div class="cab"><div><h1>${esHoy?'Hoy, '+esc(fecha):'Últimos '+rango+' días'}</h1><div class="mut">Toca cualquier ficha para ver el detalle.</div></div>
+    <div class="cab-acc"><div class="seg" role="group" aria-label="Periodo">${[['hoy','Hoy'],['7','7 días'],['30','30 días']].map(([k,l])=>`<button data-r="${k}" class="${rango===k?'on':''}" aria-pressed="${rango===k}">${l}</button>`).join('')}</div>
+    <button id="btnWa" class="ic" aria-label="Resumen para WhatsApp">${svg('wa')}<span>Resumen<span class="dsk"> WhatsApp</span></span></button></div></div>
   ${!DB.proveedores.length?`<div class="card"><h3>La base de datos está vacía</h3><p class="mut">Registra proveedores, minas y vehículos en <a href="#maestros">Fichas</a>, o carga los datos de prueba desde allí.</p></div>`:''}
-  <div class="kpis">
-    <button class="kpi hero amp" data-amp="viajes:recibidos"><div class="l">Toneladas netas</div><div class="v">${(tons/1000).toLocaleString('es-CO',{maximumFractionDigits:1})}</div>
-      <div class="meter"><i style="width:${Math.min(100,tons/1000/meta*100).toFixed(1)}%"></i></div><div class="d">${Math.round(tons/1000/meta*100)} % de ${meta.toLocaleString('es-CO')} t</div></button>
-    <button class="kpi amp" data-amp="viajes:todos"><div class="l">Viajes</div><div class="v">${vs.length}</div><div class="d mut">${done.length} con peso neto</div></button>
-    <button class="kpi amp" data-amp="viajes:proceso"><div class="l">En proceso</div><div class="v" style="color:${pend.length?'#a87400':'inherit'}">${pend.length}</div><div class="d mut">salida, laboratorio o pila</div></button>
-    <button class="kpi amp" data-amp="viajes:rechazados"><div class="l">Rechazados</div><div class="v" style="color:${rech.length?'var(--bad)':'inherit'}">${rech.length}</div><div class="d mut">${fT(sumT(rech))}</div></button>
-    <button class="kpi amp" data-amp="proveedores"><div class="l">Valor de compra</div><div class="v" style="font-size:clamp(20px,3.6vw,28px)">${fCOP(val)}</div><div class="d mut">${tons?fCOP(val/(tons/1000))+' por t':'—'}</div></button>
-    ${rango==='hoy'?`<div class="kpi"><div class="l">Frente a ayer</div><div class="v">${ayer?((tons-ayer)/ayer*100>=0?'+':'')+Math.round((tons-ayer)/ayer*100)+' %':'–'}</div><div class="d mut">ayer ${fT(ayer)}</div></div>`:''}
-  </div>
-  ${amp('conciliacion','Conciliación del periodo',`<div class="conc">${etapas.map(e=>`<div class="conc-r" data-amp="etapa:${e.k}"><span>${esc(e.n)}</span><span class="t"><i style="width:${(e.vs.length/N*100).toFixed(1)}%"></i></span><span class="num">${e.vs.length} · ${fT(sumT(e.vs))}</span>${e.falta.length?`<span class="chip c-warn">${e.falta.length} ${esc(e.fl)}</span>`:(e.k==='entrada'||!e.vs.length?'':'<span class="chip c-ok">Completo</span>')}</div>`).join('')}</div>
-   <p class="demo">Cada viaje debe pasar por todas las etapas. Las diferencias son los viajes que faltan; toca una fila para verlos.</p>`)}
-  <div class="grid">
-    ${amp('tipo','Por tipo de carbón',barras(porTipo)+'<div class="demo">Tipo según laboratorio; si aún no hay análisis, el declarado.</div>')}
-    ${amp('origen','Por origen',barras(porOrigen))}
-    ${amp('proveedores','Por proveedor',barras(porProv))}
-    ${amp('alertas','Alertas ('+al.length+')',al.length?al.slice(0,6).map(([c,tx])=>`<div class="alert"><span class="dot" style="background:var(--${c})"></span><span>${esc(tx)}</span></div>`).join('')+(al.length>6?`<p class="mut">y ${al.length-6} más…</p>`:''):'<p class="mut">Sin alertas.</p>')}
-  </div>
-  ${amp('calidad','Calidad promedio ponderada',`<div class="scroll"><table><thead><tr><th>Tipo</th><th class="num">t</th><th class="num">Hum. %</th><th class="num">Cen. %</th><th class="num">Vol. %</th><th class="num">Az. %</th><th class="num">FSI</th></tr></thead><tbody>${qRows||'<tr><td colspan="7" class="mut">Sin análisis.</td></tr>'}</tbody></table></div><div class="demo">En rojo, fuera de la especificación de compra.</div>`)}
-  <div class="grid">
-    ${rango==='hoy'?amp('horas','Toneladas por hora de llegada',`<div class="hours">${hrs.map((v,i)=>`<div title="${fT(v)}"><i style="height:${(v/hmx*90).toFixed(0)}%"></i>${i+6}</div>`).join('')}</div>`):''}
-    ${amp('pilas','Inventario en patio',stock.map(({p,t})=>`<div class="bars"><div class="b"><span>${esc(p.nombre)}</span><span class="t"><i style="width:${Math.min(100,t/1000/p.cap*100).toFixed(1)}%;background:${t/1000/p.cap>.9?'var(--bad)':'var(--strong)'}"></i></span><span class="num">${fT(t)}</span></div></div>`).join('')+'<div class="demo">Viajes de los últimos 30 días; se descontará lo que entre a hornos.</div>')}
-  </div>
-  ${amp('viajes:todos','Viajes ('+vs.length+')',vs.length?vs.slice().reverse().slice(0,5).map(v=>{const e=estado(v);return`<div class="vrow"><b>${esc(v.placa)}</b><span class="mut">${esc(v.hora)} · ${esc(P(v.prov).nombre)}</span><span class="num">${v.ps!=null?fT(neto(v)):'–'}</span><span class="chip ${e[1]}">${e[0]}</span></div>`}).join('')+(vs.length>5?`<p class="mut">Ver los ${vs.length} viajes…</p>`:''):'<p class="mut">Aún no hay viajes.</p>')}`;
+  <div class="tab">
+    <button class="hero s5" data-amp="viajes:recibidos" aria-label="Ver los viajes recibidos con peso neto"><div><div class="l">${esHoy?'Recibido hoy':'Recibido en '+rango+' días'}, toneladas netas</div>
+      <div class="big">${(tons/1000).toLocaleString('es-CO',{minimumFractionDigits:1,maximumFractionDigits:1})}<small>t</small></div>
+      <div class="ln"><span>Valor de compra <b>${fCOP(val)}</b></span>${esHoy?`<span>Frente a ayer <b>${ayer?((tons-ayer)/ayer*100>=0?'+':'')+Math.round((tons-ayer)/ayer*100)+' %':'sin datos'}</b> (ayer ${fT(ayer)})</span>`:''}</div></div>
+      <div class="arc"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="tr" cx="60" cy="60" r="50" fill="none" stroke-width="12"/><circle class="va" cx="60" cy="60" r="50" fill="none" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(Math.min(1,pct)*C).toFixed(1)} ${C.toFixed(1)}"/></svg><span><b>${Math.round(pct*100)} %</b>de ${meta.toLocaleString('es-CO')} t</span></div></button>
+    ${seccion('conciliacion','Recorrido de los viajes',`<div class="rec h6">${rec}</div>${vs.length?'':'<p class="vacio">Aún no hay viajes en este periodo.</p>'}`,'s7')}
+    <div class="kp s12">
+      <button class="k" data-amp="viajes:todos"><div class="v">${vs.length}</div><div class="t">Viajes, ${done.length} con peso neto</div></button>
+      <button class="k ${pend.length?'w':''}" data-amp="viajes:proceso"><div class="v">${pend.length}</div><div class="t">En proceso</div></button>
+      <button class="k ${rech.length?'r':''}" data-amp="viajes:rechazados"><div class="v">${rech.length}</div><div class="t">Rechazados, ${fT(sumT(rech))}</div></button>
+      <button class="k" data-amp="proveedores"><div class="v">${tons?fCOP(val/(tons/1000)):'–'}</div><div class="t">Precio medio por t</div></button>
+    </div>
+    ${seccion('alertas','Alertas ('+al.length+')',al.length?al.slice(0,5).map(([c,tx,id])=>alertaFila(c,tx,id)).join('')+(al.length>5?`<p class="mut" style="margin-top:6px">y ${al.length-5} más</p>`:''):'<p class="vacio">Sin alertas.</p>','s5')}
+    ${seccion(ampMz,'Mezcla recibida',mzHtml,'s7')}
+    ${esHoy?seccion('horas','Llegadas por hora',`<div class="hrs" role="img" aria-label="Toneladas por hora de llegada">${hrs.map((v,i)=>`<div class="${i+6===hAhora?'now':''}" title="${i+6}:00, ${fT(v)}"><s style="height:${(v/hmx*100).toFixed(0)}%"></s>${i+6}</div>`).join('')}</div>`,'s6'):''}
+    ${seccion('pilas','Inventario en patio',(stock.length?`<div class="pl">${stock.map(({p,t})=>{const r=p.cap?t/1000/p.cap:0;return`<div><span>${esc(p.nombre)}</span><b>${fT(t)} <span class="mut">/ ${(p.cap||0).toLocaleString('es-CO')}</span></b><span class="tk"><s class="${r>.9?'hi':''}" style="width:${Math.min(100,r*100).toFixed(1)}%"></s></span></div>`}).join('')}</div>`:'<p class="vacio">Sin pilas.</p>')+'<p class="demo">Viajes de los últimos 30 días; se descontará lo que entre a hornos.</p>',esHoy?'s6':'s4')}
+    ${seccion('calidad','Calidad promedio ponderada',`<div class="scroll"><table class="qt"><thead><tr><th>Tipo</th><th class="num">t</th><th class="num">Hum. %</th><th class="num">Cen. %</th><th class="num">Vol. %</th><th class="num">Az. %</th><th class="num">FSI</th></tr></thead><tbody>${qRows||'<tr><td colspan="7" class="mut">Sin análisis.</td></tr>'}</tbody></table></div><p class="demo">En rojo, fuera de la especificación de compra.</p>`,'s8')}
+    ${seccion('viajes:todos','Últimos viajes',vs.length?vs.slice().reverse().slice(0,4).map(v=>vjFila(v)).join(''):'<p class="vacio">Aún no hay viajes.</p>',esHoy?'s4':'s12',vs.length>4?`<button class="lnk" data-amp="viajes:todos">Ver los ${vs.length}</button>`:'')}
+  </div>`;
 }
-const svgAmp='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>';
-function hoja(titulo,html){modal(`<div class="hoja-h"><button data-close class="volver" aria-label="Volver">‹ Volver</button><h2>${esc(titulo)}</h2></div><div class="hoja-c">${html}</div>`,true)}
-function listaViajes(titulo,vs,nota=''){
-  const tot=sumT(vs.filter(v=>v.ps!=null));
-  hoja(titulo,`<div class="kpis" style="margin-bottom:10px"><div class="kpi"><div class="l">Viajes</div><div class="v">${vs.length}</div></div><div class="kpi"><div class="l">Toneladas</div><div class="v" style="font-size:24px">${fT(tot)}</div></div><div class="kpi"><div class="l">Valor</div><div class="v" style="font-size:20px">${fCOP(sumVal(vs))}</div></div></div>
+function hoja(titulo,html){modal(`<div class="hoja-h"><button data-close class="volver" aria-label="Volver">${svg('back')}Volver</button><h2>${esc(titulo)}</h2></div><div class="hoja-c">${html}</div>`,true)}
+let LV=null;
+const FILTROS=[['todos','Todos',v=>true],['salida','Sin salida',v=>v.ps==null],['lab','Sin análisis',v=>!v.lab],['pila','Sin pila',v=>!v.pila],['rech','Rechazados',v=>v.lab&&v.lab.sem==='R'],['ok','Completos',v=>estado(v)[1]==='c-ok']];
+function listaViajes(titulo,vs,nota=''){LV={titulo,vs,nota,f:'todos'};pintarLista()}
+function pintarLista(){
+  const{titulo,vs,nota,f}=LV,tot=sumT(vs.filter(v=>v.ps!=null));
+  const fs=FILTROS.map(([k,l,fn])=>[k,l,vs.filter(fn).length]).filter(([k,,n])=>k==='todos'||(n&&n<vs.length));
+  const fn=(FILTROS.find(x=>x[0]===f)||FILTROS[0])[2],ls=vs.filter(fn);
+  hoja(titulo,`<div class="sum"><div><span class="mut">Viajes</span><b>${vs.length}</b></div><div><span class="mut">Toneladas</span><b>${fT(tot)}</b></div><div><span class="mut">Valor</span><b>${fCOP(sumVal(vs))}</b></div></div>
   ${nota?`<p class="mut">${esc(nota)}</p>`:''}
-  <div class="lista">${vs.slice().reverse().map(v=>{const e=estado(v);return`<button class="vrow click" data-v="${esc(v.id)}"><b>${esc(v.placa)}</b><span class="mut">${esc(v.fecha.slice(5))} ${esc(v.hora)} · ${esc(P(v.prov).nombre)} · ${esc(tipoDe(v))}</span><span class="num">${v.ps!=null?fT(neto(v)):'–'}</span><span>${semChip(v.lab)} <span class="chip ${e[1]}">${e[0]}</span></span></button>`}).join('')||'<p class="mut">No hay viajes.</p>'}</div>`);
+  ${fs.length>1?`<div class="filt" role="group" aria-label="Filtrar viajes">${fs.map(([k,l,n])=>`<button data-lf="${k}" class="${f===k?'on':''}" aria-pressed="${f===k}">${l} ${n}</button>`).join('')}</div>`:''}
+  <div class="lista">${ls.slice().reverse().map(v=>vjFila(v,true)).join('')||'<p class="vacio">No hay viajes.</p>'}</div>`);
 }
 function tablaGrupo(titulo,grupos,col){
   hoja(titulo,`<div class="lista">${grupos.map(g=>{const d=g.vs.filter(v=>v.ps!=null),r=g.vs.filter(v=>v.lab&&v.lab.sem==='R').length,a=g.vs.filter(v=>v.lab&&v.lab.sem==='A').length,l=g.vs.filter(v=>v.lab).length;
@@ -192,27 +205,27 @@ function ampliar(k){
   if(k==='viajes:proceso')return listaViajes('Viajes en proceso',vs.filter(v=>estado(v)[1]==='c-warn'),'Les falta salida, laboratorio o pila.');
   if(k==='viajes:rechazados')return listaViajes('Rechazados por calidad',vs.filter(v=>v.lab&&v.lab.sem==='R'),'Se pagan en $0.');
   if(k==='tipo')return tablaGrupo('Por tipo de carbón ('+per+')',agrupar(vs,tipoDe,v=>T(tipoDe(v)).nombre,v=>'precio actual '+fCOP(T(tipoDe(v)).precio)+'/t'));
-  if(k==='origen')return tablaGrupo('Por origen ('+per+')',agrupar(vs,v=>v.mina,v=>M(v.mina).nombre,v=>M(v.mina).municipio+' · título '+M(v.mina).titulo));
+  if(k==='origen')return tablaGrupo('Por origen ('+per+')',agrupar(vs,v=>v.mina,v=>M(v.mina).nombre,v=>M(v.mina).municipio+', título '+M(v.mina).titulo));
   if(k==='proveedores')return tablaGrupo('Por proveedor ('+per+')',agrupar(vs,v=>v.prov,v=>P(v.prov).nombre,v=>'NIT '+P(v.prov).nit));
   if(k==='pilas')return tablaGrupo('Inventario por pila',agrupar(DB.viajes.filter(v=>v.pila),v=>v.pila,v=>PI(v.pila).nombre,v=>'capacidad '+(PI(v.pila).cap||0).toLocaleString('es-CO')+' t'));
   if(k==='horas')return tablaGrupo('Llegadas por hora (hoy)',agrupar(vs,v=>v.hora.slice(0,2),v=>v.hora.slice(0,2)+':00 a '+v.hora.slice(0,2)+':59'));
-  if(k==='alertas'){const al=alertas(vs);return hoja('Alertas ('+al.length+')',al.map(([c,tx,id])=>`<div class="alert"${id?` data-v="${esc(id)}" style="cursor:pointer"`:''}><span class="dot" style="background:var(--${c})"></span><span>${esc(tx)}</span></div>`).join('')||'<p class="mut">Sin alertas.</p>')}
+  if(k==='alertas'){const al=alertas(vs);return hoja('Alertas ('+al.length+')','<div class="lista">'+(al.map(([c,tx,id])=>alertaFila(c,tx,id)).join('')||'<p class="vacio">Sin alertas.</p>')+'</div>')}
   if(k==='calidad')return tablaGrupo('Calidad por tipo ('+per+')',agrupar(vs.filter(v=>v.lab),v=>v.lab.tipoReal,v=>T(v.lab.tipoReal).nombre,v=>{const s=T(v.lab.tipoReal).spec;return'máx. hum '+s.hum+' %, cen '+s.cen+' %, az '+s.az+' %'+(s.fsi?', FSI mín '+s.fsi:'')}));
   if(k==='conciliacion')return hoja('Conciliación ('+per+')',`<div class="lista">${etapas.map(e=>`<button class="grow click" data-amp="etapa:${e.k}"><span class="g1"><b>${esc(e.n)}</b></span><span class="g2"><span>${e.vs.length} viajes</span><span>${fT(sumT(e.vs))}</span></span><span class="g3">${e.falta.length?`<span class="chip c-warn">Faltan ${e.falta.length}</span>`:(e.vs.length&&e.k!=='entrada'?'<span class="chip c-ok">Completo</span>':'')}</span></button>`).join('')}</div>
-   <div class="card" style="margin-top:12px"><dl class="kv"><dt>Valor de compra</dt><dd>${fCOP(sumVal(done))}</dd><dt>Liquidado</dt><dd>${fCOP(sumVal(done.filter(v=>v.liq)))}</dd><dt>Por liquidar</dt><dd>${fCOP(sumVal(done.filter(v=>!v.liq)))}</dd><dt>Descuentos por calidad</dt><dd>${fCOP(done.reduce((s,v)=>s+valor(v).desc,0))}</dd></dl></div>`);
+   <div class="card" style="margin-top:4px"><dl class="kv"><dt>Valor de compra</dt><dd>${fCOP(sumVal(done))}</dd><dt>Liquidado</dt><dd>${fCOP(sumVal(done.filter(v=>v.liq)))}</dd><dt>Por liquidar</dt><dd>${fCOP(sumVal(done.filter(v=>!v.liq)))}</dd><dt>Descuentos por calidad</dt><dd>${fCOP(done.reduce((s,v)=>s+valor(v).desc,0))}</dd></dl></div>`);
 }
 
 let PREV=null;
 function fichaViaje(id){
   const v=DB.viajes.find(x=>x.id===id);if(!v)return;PREV=$('#modal').classList.contains('on')&&$('#mbox').classList.contains('full')?{html:$('#mbox').innerHTML,full:true}:null;const p=P(v.prov),m=M(v.mina),e=estado(v),val=valor(v);
-  modal(`<div class="row" style="justify-content:space-between"><h2>${esc(v.id)}</h2>${PREV?'<button data-back>‹ Volver</button>':'<button data-close>Cerrar</button>'}</div>
+  modal(`<div class="row" style="justify-content:space-between;margin-bottom:12px"><h2 style="margin:0">${esc(v.id)}</h2>${PREV?`<button data-back class="ic">${svg('back')}Volver</button>`:'<button data-close>Cerrar</button>'}</div>
   <div class="ticket"><div class="qr">${qrSvg(v.id)}</div><dl class="kv" style="flex:1">
-  <dt>Estado</dt><dd><span class="chip ${e[1]}">${e[0]}</span></dd><dt>Fecha</dt><dd>${esc(v.fecha)} ${esc(v.hora)}</dd><dt>Placa</dt><dd>${esc(v.placa)}</dd>
-  <dt>Proveedor</dt><dd>${esc(p.nombre)}</dd><dt>Mina</dt><dd>${esc(m.nombre)} · ${esc(m.municipio)}</dd><dt>Título</dt><dd>${esc(m.titulo)}</dd><dt>Certificado origen</dt><dd>${esc(v.cert)}</dd></dl></div>
-  <h3 style="margin-top:14px">Pesaje</h3><dl class="kv"><dt>Entrada</dt><dd>${fKg(v.pe)}</dd><dt>Salida (tara)</dt><dd>${v.ps!=null?fKg(v.ps):'Pendiente'}</dd><dt>Neto</dt><dd>${v.ps!=null?fKg(neto(v)):'–'}</dd></dl>
-  <h3 style="margin-top:14px">Laboratorio</h3>${v.lab?`<dl class="kv"><dt>Declarado</dt><dd>${esc(T(v.tipoDecl).nombre)}</dd><dt>Según análisis</dt><dd>${esc(T(v.lab.tipoReal).nombre)}</dd>
+  <dt>Estado</dt><dd><span class="chip ${e[1]}">${e[0]}</span></dd><dt>Fecha</dt><dd>${esc(v.fecha)} ${esc(v.hora)}</dd><dt>Placa</dt><dd><span class="pla">${esc(v.placa)}</span></dd>
+  <dt>Proveedor</dt><dd>${esc(p.nombre)}</dd><dt>Mina</dt><dd>${esc(m.nombre)}, ${esc(m.municipio)}</dd><dt>Título</dt><dd>${esc(m.titulo)}</dd><dt>Certificado origen</dt><dd>${esc(v.cert)}</dd></dl></div>
+  <h3 class="sec">Pesaje</h3><dl class="kv"><dt>Entrada</dt><dd>${fKg(v.pe)}</dd><dt>Salida (tara)</dt><dd>${v.ps!=null?fKg(v.ps):'Pendiente'}</dd><dt>Neto</dt><dd>${v.ps!=null?fKg(neto(v)):'–'}</dd></dl>
+  <h3 class="sec">Laboratorio</h3>${v.lab?`<dl class="kv"><dt>Declarado</dt><dd>${esc(T(v.tipoDecl).nombre)}</dd><dt>Según análisis</dt><dd>${esc(T(v.lab.tipoReal).nombre)}</dd>
   <dt>Humedad</dt><dd>${f1(v.lab.hum)} %</dd><dt>Cenizas</dt><dd>${f1(v.lab.cen)} %</dd><dt>Volátiles</dt><dd>${f1(v.lab.mv)} %</dd><dt>Azufre</dt><dd>${f1(v.lab.az)} %</dd><dt>Poder calorífico</dt><dd>${v.lab.pc?Number(v.lab.pc).toLocaleString('es-CO')+' kcal/kg':'–'}</dd><dt>FSI</dt><dd>${f1(v.lab.fsi)}</dd><dt>Resultado</dt><dd>${semChip(v.lab)}</dd></dl>`:'<p class="mut">Pendiente de análisis.</p>'}
-  <h3 style="margin-top:14px">Patio y pago</h3><dl class="kv"><dt>Pila</dt><dd>${v.pila?esc(PI(v.pila).nombre):'Sin asignar'}</dd><dt>Valor bruto</dt><dd>${fCOP(val.bruto)}</dd><dt>Descuento calidad</dt><dd>${fCOP(val.desc)}</dd><dt>A pagar</dt><dd>${fCOP(val.neto)}</dd><dt>Precio aplicado</dt><dd>${v.lab&&v.lab.precio!=null?fCOP(v.lab.precio)+' / t':'—'}</dd><dt>Liquidación</dt><dd>${v.liq?esc((LIQS.find(l=>l.id===v.liq)||{}).numero||'Liquidado')+' (bloqueado)':'Pendiente'}</dd></dl>`);
+  <h3 class="sec">Patio y pago</h3><dl class="kv"><dt>Pila</dt><dd>${v.pila?esc(PI(v.pila).nombre):'Sin asignar'}</dd><dt>Valor bruto</dt><dd>${fCOP(val.bruto)}</dd><dt>Descuento calidad</dt><dd>${fCOP(val.desc)}</dd><dt>A pagar</dt><dd>${fCOP(val.neto)}</dd><dt>Precio aplicado</dt><dd>${v.lab&&v.lab.precio!=null?fCOP(v.lab.precio)+' / t':'—'}</dd><dt>Liquidación</dt><dd>${v.liq?esc((LIQS.find(l=>l.id===v.liq)||{}).numero||'Liquidado')+' (bloqueado)':'Pendiente'}</dd></dl>`);
 }
 function resumenWa(){
   const t=hoy(),vs=DB.viajes.filter(v=>v.fecha===t),done=vs.filter(v=>v.ps!=null),tons=done.reduce((s,v)=>s+neto(v),0),pt={};
@@ -220,39 +233,40 @@ function resumenWa(){
   const al=alertas(vs).filter(a=>a[0]==='bad').length;
   const txt=`*Acopio de carbón — ${t}*\nRecibido: ${fT(tons)} (${Math.round(tons/1000/DB.meta*100)} % de la meta)\nViajes: ${vs.length} · Rechazados: ${vs.filter(v=>v.lab&&v.lab.sem==='R').length}\n`+Object.entries(pt).map(([k,v])=>`• ${k}: ${fT(v)}`).join('\n')+`\nAlertas críticas: ${al}`;
   modal(`<h2>Resumen para WhatsApp</h2><p class="mut">El envío automático diario se activará con la API oficial de WhatsApp. Por ahora puedes copiarlo o abrirlo.</p>
-  <pre style="white-space:pre-wrap;background:var(--bg);padding:12px;border-radius:10px;font-size:14px">${esc(txt)}</pre>
-  <div class="row"><button class="pri" id="cpWa">Copiar</button><a href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener"><button>Abrir en WhatsApp</button></a><button data-close>Cerrar</button></div>`);
+  <pre class="wa">${esc(txt)}</pre>
+  <div class="row"><button class="pri" id="cpWa">Copiar</button><a href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener"><button class="ic">${svg('wa')}Abrir en WhatsApp</button></a><button data-close>Cerrar</button></div>`);
   $('#cpWa').onclick=()=>navigator.clipboard.writeText(txt).then(()=>toast('Resumen copiado'),()=>toast('No se pudo copiar; selecciónalo a mano'));
 }
 
 function vBascula(){
   const ve=V(bState.placa),dentro=DB.viajes.filter(v=>v.ps==null);let info='',sal='';
-  if(bState.modo==='entrada'&&bState.placa&&!ve)info=`<div class="block" style="color:#a87400;border-color:var(--warn);background:#d99a0018">La placa ${esc(bState.placa)} no está registrada.</div><button class="dark" id="regV">Registrar vehículo nuevo</button>`;
+  if(bState.modo==='entrada'&&bState.placa&&!ve)info=`<div class="block aviso">La placa ${esc(bState.placa)} no está registrada.</div><button class="dark" id="regV">Registrar vehículo nuevo</button>`;
   if(bState.modo==='entrada'&&ve){
     const p=P(ve.prov),minas=DB.minas.filter(m=>m.prov===p.id);if(!bState.mina)bState.mina=ve.mina||(minas[0]&&minas[0].id);const m=M(bState.mina);if(!bState.tipo||!m.tipos.includes(bState.tipo))bState.tipo=m.def||m.tipos[0];
     const bl=bloqueo(p.id,m.id);
-    info=`<dl class="kv"><dt>Proveedor</dt><dd>${esc(p.nombre)}</dd><dt>Vehículo</dt><dd>${esc(ve.clase)} · tara ${fKg(ve.tara)}</dd><dt>Título</dt><dd>${esc(m.titulo)} · ${esc(m.municipio)}</dd></dl>
-    <label for="selMina" style="margin-top:10px">Mina de origen</label><select id="selMina">${minas.map(x=>`<option value="${x.id}" ${x.id===m.id?'selected':''}>${esc(x.nombre)} (${esc(x.municipio)})</option>`).join('')}</select>
-    <label style="margin-top:10px">Tipo de carbón declarado</label><div class="tipos">${m.tipos.map(id=>`<button data-tipo="${esc(id)}" class="${id===bState.tipo?'on':''}">${esc(T(id).nombre)}</button>`).join('')}</div>
-    <label for="inCert" style="margin-top:10px">Certificado de origen</label><input id="inCert" placeholder="Número del certificado" value="${esc(bState.cert||'')}">
-    ${bl.length?bl.map(x=>`<div class="block">Recepción bloqueada: ${esc(x)}</div>`).join(''):'<p class="mut" style="margin-top:8px">Documentos vigentes ✓</p>'}
-    <button class="pri" id="capE" style="width:100%;margin-top:10px" ${bl.length?'disabled':''}>Capturar peso y crear viaje</button>`;
+    info=`<div class="veh"><span class="pla">${esc(ve.placa)}</span><span><b>${esc(p.nombre)}</b><span class="mut">${esc(ve.clase)}, tara ${fKg(ve.tara)}. Título ${esc(m.titulo)}, ${esc(m.municipio)}</span></span></div>
+    <div class="campo"><label for="selMina">Mina de origen</label><select id="selMina">${minas.map(x=>`<option value="${x.id}" ${x.id===m.id?'selected':''}>${esc(x.nombre)} (${esc(x.municipio)})</option>`).join('')}</select></div>
+    <div class="campo"><label id="lbTipo">Tipo de carbón declarado</label><div class="tipos" role="group" aria-labelledby="lbTipo">${m.tipos.map(id=>`<button data-tipo="${esc(id)}" class="${id===bState.tipo?'on':''}" aria-pressed="${id===bState.tipo}" title="${esc(T(id).nombre)}">${esc(id)}</button>`).join('')}</div><div class="mut" style="margin-top:6px">${esc(T(bState.tipo).nombre)}</div></div>
+    <div class="campo"><label for="inCert">Certificado de origen</label><input id="inCert" placeholder="Número del certificado" value="${esc(bState.cert||'')}"></div>
+    ${bl.length?bl.map(x=>`<div class="block">Recepción bloqueada: ${esc(x)}</div>`).join(''):`<div class="okdoc">${svg('chk')}RUCOM y título vigentes</div>`}
+    <div class="dock"><button class="pri cta" id="capE" ${bl.length?'disabled':''}>Capturar peso y crear viaje</button></div>`;
   }
-  if(bState.modo==='salida')sal=dentro.length?`<label for="selSal">Camión que sale</label><select id="selSal"><option value="">Elige el viaje…</option>${dentro.map(v=>`<option value="${esc(v.id)}" ${v.id===bState.salidaId?'selected':''}>${esc(v.placa)} · ${esc(v.id)} · entró ${esc(v.hora)}</option>`).join('')}</select>
-    <button class="pri" id="capS" style="width:100%;margin-top:10px" disabled>Capturar tara y cerrar pesaje</button>`:'<p class="mut">No hay camiones pendientes de salida.</p>';
-  $('#view').innerHTML=`<h2>Báscula</h2><div class="grid"><div>
-    <div class="ind" aria-live="polite"><div class="w" id="peso">0</div><div class="st"><span><span class="led" id="led"></span><span id="est">Vacía</span></span><span>kg · modo ${Bascula.modo}</span></div></div>
-    <div class="card" style="margin-top:14px"><h3>Simulador de báscula</h3><p class="mut">Reemplaza la báscula real mientras hacemos pruebas. Los viajes sí se guardan en la base de datos.</p>
-     <div class="row"><button class="dark" id="simLl">Simular llegada de camión</button><button id="simBaj">Bajar camión</button></div></div></div>
-   <div class="card"><div class="seg" style="margin-bottom:12px"><button data-m="entrada" class="${bState.modo==='entrada'?'on':''}">Entrada</button><button data-m="salida" class="${bState.modo==='salida'?'on':''}">Salida</button></div>
+  if(bState.modo==='salida')sal=dentro.length?`<label for="selSal">Camión que sale</label><select id="selSal"><option value="">Elige el viaje…</option>${dentro.map(v=>`<option value="${esc(v.id)}" ${v.id===bState.salidaId?'selected':''}>${esc(v.placa)}, entró ${esc(v.hora)} (${esc(v.id)})</option>`).join('')}</select>
+    <div class="dock"><button class="pri cta" id="capS" disabled>Capturar tara y cerrar pesaje</button></div>`:'<p class="vacio">No hay camiones pendientes de salida.</p>';
+  $('#view').innerHTML=`<div class="cab"><div><h1>Báscula</h1><div class="mut">${dentro.length} ${dentro.length===1?'camión':'camiones'} dentro del acopio</div></div></div>
+  <div class="basc"><div style="grid-area:ind">
+    <div class="ind" aria-live="polite"><div class="w" id="peso">0</div><div class="st2"><span><span class="led" id="led"></span><span id="est">Vacía</span></span><span>kg, modo ${esc(Bascula.modo.toLowerCase())}</span></div></div></div>
+   <div class="card" style="grid-area:form;margin:0"><div class="seg" role="group" aria-label="Tipo de pesaje"><button data-m="entrada" class="${bState.modo==='entrada'?'on':''}" aria-pressed="${bState.modo==='entrada'}">Entrada</button><button data-m="salida" class="${bState.modo==='salida'?'on':''}" aria-pressed="${bState.modo==='salida'}">Salida (${dentro.length} dentro)</button></div>
     ${bState.modo==='entrada'?`<label for="inPl">Placa (escanear QR del camión o escribir)</label>
-     <div class="row"><input id="inPl" list="dlPl" value="${esc(bState.placa)}" placeholder="Ej. TSK412" autocomplete="off" style="flex:1;text-transform:uppercase"><button id="btnPl">Buscar</button></div>
-     <datalist id="dlPl">${DB.vehiculos.map(v=>`<option value="${esc(v.placa)}">`).join('')}</datalist><div style="margin-top:12px">${info}</div>`:sal}</div></div>`;
+     <div class="placa"><input id="inPl" list="dlPl" value="${esc(bState.placa)}" placeholder="TSK412" autocomplete="off"><button id="btnPl">Buscar</button></div>
+     <datalist id="dlPl">${DB.vehiculos.map(v=>`<option value="${esc(v.placa)}">`).join('')}</datalist><div style="margin-top:14px">${info}</div>`:sal}</div>
+   <div class="card sim" style="grid-area:sim;margin:0"><h3>Simulador de báscula</h3><p class="mut">Reemplaza la báscula real mientras hacemos pruebas. Los viajes sí se guardan en la base de datos.</p>
+     <div class="row"><button class="dark" id="simLl">Simular llegada de camión</button><button id="simBaj">Bajar camión</button></div></div></div>`;
   pintarPeso(Bascula.peso,Bascula.estable);
 }
 let ocupado=false;
 function pintarPeso(p,e){const w=$('#peso');if(!w)return;w.textContent=p.toLocaleString('es-CO');$('#led').className='led '+(p===0?'':e?'on':'mv');$('#est').textContent=p===0?'Vacía':e?'Estable':'Moviendo';
-  const c=$('#capE')||$('#capS');if(c)c.disabled=ocupado||!(e&&p>0)||(c.id==='capE'&&!!document.querySelector('.block:not([style])'))||(c.id==='capS'&&!bState.salidaId)}
+  const c=$('#capE')||$('#capS');if(c)c.disabled=ocupado||!(e&&p>0)||(c.id==='capE'&&!!document.querySelector('.block:not(.aviso)'))||(c.id==='capS'&&!bState.salidaId)}
 Bascula.onCambio(pintarPeso);
 function identificar(pl){bState.placa=pl.toUpperCase().replace(/[^A-Z0-9]/g,'');bState.mina=null;bState.tipo=null;bState.cert='';const ve=V(bState.placa);
   if(ve){const carga=ve.clase==='Tractomula'?30000+rnd()*4000:16000+rnd()*3300;BasculaSimulada.subir(Math.round((ve.tara+carga)/10)*10)}vBascula()}
@@ -281,7 +295,7 @@ function formVehiculo(pl){
   if(!DB.minas.length){toast('Primero registra proveedores y minas en Fichas');return}
   modal(`<h2>Registrar vehículo</h2><form id="fV"><div class="f2">
   <div><label>Placa</label><input name="placa" required value="${esc(pl||'')}" style="text-transform:uppercase"></div>
-  <div><label>Mina habitual</label><select name="mina">${DB.minas.map(m=>`<option value="${m.id}">${esc(m.nombre)} · ${esc(P(m.prov).nombre)}</option>`).join('')}</select></div>
+  <div><label>Mina habitual</label><select name="mina">${DB.minas.map(m=>`<option value="${m.id}">${esc(m.nombre)} (${esc(P(m.prov).nombre)})</option>`).join('')}</select></div>
   <div><label>Clase</label><select name="clase"><option>Doble troque</option><option>Tractomula</option><option>Sencillo</option></select></div>
   <div><label>Tara (kg)</label><input name="tara" type="number" required min="2000" value="12500"></div></div>
   <div class="row" style="margin-top:12px"><button class="pri">Guardar</button><button type="button" data-close>Cancelar</button></div></form>`);
@@ -290,14 +304,14 @@ function formVehiculo(pl){
 let labSel=null;
 function vLab(){
   const pend=DB.viajes.filter(v=>!v.lab).slice().reverse(),v=labSel&&DB.viajes.find(x=>x.id===labSel);
-  $('#view').innerHTML=`<h2>Laboratorio</h2><div class="grid">
+  $('#view').innerHTML=`<div class="cab"><div><h1>Laboratorio</h1><div class="mut">${pend.length} muestra${pend.length===1?'':'s'} por analizar</div></div></div><div class="grid">
   <div class="card"><h3>Muestras pendientes (${pend.length})</h3>
-   <label for="selLab">Escanear QR de la bolsa o elegir</label><select id="selLab"><option value="">Elige la muestra…</option>${pend.map(x=>`<option value="${esc(x.id)}" ${x.id===labSel?'selected':''}>${esc(x.id)} · ${esc(x.placa)} · ${esc(T(x.tipoDecl).nombre)}</option>`).join('')}</select>
+   <label for="selLab">Escanear QR de la bolsa o elegir</label><select id="selLab"><option value="">Elige la muestra…</option>${pend.map(x=>`<option value="${esc(x.id)}" ${x.id===labSel?'selected':''}>${esc(x.placa)}, ${esc(T(x.tipoDecl).nombre)} (${esc(x.id)})</option>`).join('')}</select>
    ${v?`<dl class="kv" style="margin-top:12px"><dt>Proveedor</dt><dd>${esc(P(v.prov).nombre)}</dd><dt>Mina</dt><dd>${esc(M(v.mina).nombre)}</dd><dt>Declarado</dt><dd>${esc(T(v.tipoDecl).nombre)}</dd></dl>`:''}</div>
   <div class="card">${v?`<h3>Resultados</h3><form id="fL"><div class="f2">
    ${[['hum','Humedad %'],['cen','Cenizas %'],['mv','Materia volátil %'],['az','Azufre %'],['pc','Poder calorífico kcal/kg'],['fsi','FSI (hinchamiento)']].map(([k,l])=>`<div><label for="l_${k}">${l}</label><input id="l_${k}" name="${k}" type="number" step="any" ${k==='pc'?'':'required'}></div>`).join('')}</div>
    <div class="row" style="margin-top:12px"><button type="button" id="simLab">Simular resultado del equipo</button><button class="pri">Guardar y evaluar</button></div></form>
-   <p class="demo">Especificación ${esc(v.tipoDecl)}: humedad ≤ ${T(v.tipoDecl).spec.hum} %, cenizas ≤ ${T(v.tipoDecl).spec.cen} %, azufre ≤ ${T(v.tipoDecl).spec.az} %${T(v.tipoDecl).spec.fsi?', FSI ≥ '+T(v.tipoDecl).spec.fsi:''}. El servidor calcula el resultado.</p>`:'<p class="mut">Elige una muestra para registrar sus resultados.</p>'}</div></div>`;
+   <p class="demo">Especificación ${esc(v.tipoDecl)}: humedad ≤ ${T(v.tipoDecl).spec.hum} %, cenizas ≤ ${T(v.tipoDecl).spec.cen} %, azufre ≤ ${T(v.tipoDecl).spec.az} %${T(v.tipoDecl).spec.fsi?', FSI ≥ '+T(v.tipoDecl).spec.fsi:''}. El servidor calcula el resultado.</p>`:'<p class="vacio">Elige una muestra para registrar sus resultados.</p>'}</div></div>`;
 }
 async function guardarLab(e){
   e.preventDefault();const v=DB.viajes.find(x=>x.id===labSel);if(!v||ocupado)return;const f=new FormData(e.target),n=k=>{const x=f.get(k);return x===''?null:Number(x)};
@@ -305,20 +319,20 @@ async function guardarLab(e){
   try{const r=await q(sb.from('analisis_lab').insert({viaje_id:v.id,humedad:n('hum'),cenizas:n('cen'),volatiles:n('mv'),azufre:n('az'),poder_calorifico:n('pc')==null?null:Math.round(n('pc')),fsi:n('fsi')}).select().single());
     v.lab=mapLab(r);
     const msg=v.lab.sem==='R'?'Rechazado por calidad':v.lab.sem==='A'?'Aceptado con castigo de '+f1(v.lab.castigo)+' %':'Cumple la especificación';
-    modal(`<h2>${esc(v.id)}</h2><p style="font-size:18px">${semChip(v.lab)} ${esc(msg)}</p>${v.lab.tipoReal!==v.tipoDecl?`<div class="block" style="color:#a87400;border-color:var(--warn);background:#d99a0018">Se declaró ${esc(T(v.tipoDecl).nombre)} y el análisis indica ${esc(T(v.lab.tipoReal).nombre)}. Queda como alerta para el gerente.</div>`:''}<button class="pri" data-close>Listo</button>`);
+    modal(`<h2>${esc(v.id)}</h2><p style="font-size:18px">${semChip(v.lab)} ${esc(msg)}</p>${v.lab.tipoReal!==v.tipoDecl?`<div class="block aviso">Se declaró ${esc(T(v.tipoDecl).nombre)} y el análisis indica ${esc(T(v.lab.tipoReal).nombre)}. Queda como alerta para el gerente.</div>`:''}<button class="pri" data-close>Listo</button>`);
     labSel=null;vLab();
   }catch(e){}finally{ocupado=false}
 }
 
 function vPatio(){
   const pend=DB.viajes.filter(v=>!v.pila).slice().reverse();
-  $('#view').innerHTML=`<h2>Patio</h2><div class="grid">${DB.pilas.map(p=>{const vv=DB.viajes.filter(v=>v.pila===p.id&&v.ps!=null&&v.lab),t=vv.reduce((s,v)=>s+neto(v),0),w=k=>t?vv.reduce((s,v)=>s+v.lab[k]*neto(v),0)/t:0;
-   return`<div class="pila"><h3>${esc(p.nombre)}</h3><div style="font:800 28px 'Archivo Narrow'">${fT(t)}</div><div class="meter"><i style="width:${Math.min(100,t/1000/p.cap*100).toFixed(1)}%"></i></div>
-   <div class="mut" style="margin-top:6px">Capacidad ${p.cap.toLocaleString('es-CO')} t · cenizas ${f1(w('cen'))} % · volátiles ${f1(w('mv'))} % · azufre ${f1(w('az'))} % · FSI ${f1(w('fsi'))}</div></div>`}).join('')}</div>
+  $('#view').innerHTML=`<div class="cab"><div><h1>Patio</h1><div class="mut">${pend.length} viaje${pend.length===1?'':'s'} sin pila asignada</div></div></div><div class="grid">${DB.pilas.map(p=>{const vv=DB.viajes.filter(v=>v.pila===p.id&&v.ps!=null&&v.lab),t=vv.reduce((s,v)=>s+neto(v),0),w=k=>t?vv.reduce((s,v)=>s+v.lab[k]*neto(v),0)/t:0;
+   const r=p.cap?t/1000/p.cap:0;return`<div class="pila"><h3>${esc(p.nombre)}</h3><div class="t">${fT(t)} <span class="mut">de ${p.cap.toLocaleString('es-CO')} t</span></div><div class="meter"><i class="${r>.9?'hi':''}" style="width:${Math.min(100,r*100).toFixed(1)}%"></i></div>
+   <dl class="kv" style="margin-top:10px;font-size:14px"><dt>Cenizas</dt><dd>${f1(w('cen'))} %</dd><dt>Volátiles</dt><dd>${f1(w('mv'))} %</dd><dt>Azufre</dt><dd>${f1(w('az'))} %</dd><dt>FSI</dt><dd>${f1(w('fsi'))}</dd></dl></div>`}).join('')}</div>
   <div class="card" style="margin-top:14px"><h3>Viajes sin pila asignada (${pend.length})</h3>${pend.length?`<table class="stack"><thead><tr><th>Viaje</th><th>Placa</th><th>Calidad</th><th>Pila sugerida</th><th>Acción</th></tr></thead><tbody>
   ${pend.map(v=>{const tp=v.lab?(v.lab.sem==='R'?'TE':v.lab.tipoReal):v.tipoDecl,sug=(DB.pilas.find(p=>p.tipo===tp)||DB.pilas[0]||{}).id;
    return`<tr><td>${esc(v.id)}</td><td>${esc(v.placa)}</td><td>${semChip(v.lab)}</td><td><select data-pila="${esc(v.id)}">${DB.pilas.map(p=>`<option value="${p.id}" ${p.id===sug?'selected':''}>${esc(p.nombre)}</option>`).join('')}</select></td><td><button class="pri" data-asig="${esc(v.id)}">Descargar aquí</button></td></tr>`}).join('')}</tbody></table>
-  <p class="demo">La pila sugerida sale del análisis de laboratorio; sin análisis, del tipo declarado.</p>`:'<p class="mut">Todo asignado.</p>'}</div>`;
+  <p class="demo">La pila sugerida sale del análisis de laboratorio; sin análisis, del tipo declarado.</p>`:'<p class="vacio">Todo asignado.</p>'}</div>`;
 }
 
 let pagoR='30',LIQS=[];
@@ -332,8 +346,8 @@ async function vPagos(){
   vs.forEach(v=>{const x=pr[v.prov]=pr[v.prov]||{n:0,kg:0,b:0,d:0,r:0};const val=valor(v);x.n++;x.kg+=neto(v);x.b+=val.bruto;x.d+=val.desc;if(v.lab.sem==='R')x.r++});
   const tot=Object.values(pr).reduce((s,x)=>s+x.b-x.d,0),porPagar=LIQS.filter(l=>l.estado==='cerrada').reduce((s,l)=>s+ +l.valor_neto,0);
   const ok=puedeLiquidar();
-  $('#view').innerHTML=`<div class="row" style="justify-content:space-between;margin-bottom:12px"><h2 style="margin:0">Pagos a proveedores</h2>
-  <div class="seg" aria-label="Periodo por liquidar">${[['hoy','Hoy'],['7','7 días'],['30','30 días']].map(([k,l])=>`<button data-pr="${k}" class="${pagoR===k?'on':''}">${l}</button>`).join('')}</div></div>
+  $('#view').innerHTML=`<div class="cab"><div><h1>Pagos a proveedores</h1><div class="mut">Por liquidar, liquidaciones y pagadas</div></div>
+  <div class="cab-acc"><div class="seg" role="group" aria-label="Periodo por liquidar">${[['hoy','Hoy'],['7','7 días'],['30','30 días']].map(([k,l])=>`<button data-pr="${k}" class="${pagoR===k?'on':''}" aria-pressed="${pagoR===k}">${l}</button>`).join('')}</div></div></div>
   <div class="kpis"><div class="kpi hero"><div class="l">Por liquidar (${pagoR==='hoy'?'hoy':pagoR+' días'})</div><div class="v" style="font-size:clamp(22px,4vw,32px)">${fCOP(tot)}</div></div>
    <div class="kpi"><div class="l">Liquidado sin pagar</div><div class="v" style="font-size:clamp(22px,4vw,32px)">${fCOP(porPagar)}</div><div class="d mut">${LIQS.filter(l=>l.estado==='cerrada').length} liquidación(es)</div></div></div>
   <div class="card"><h3>Viajes por liquidar</h3><div class="scroll"><table class="stack"><thead><tr><th>Proveedor</th><th class="num">Viajes</th><th class="num">Toneladas</th><th class="num">Valor bruto</th><th class="num">Desc. calidad</th><th class="num">A pagar</th><th></th></tr></thead><tbody>
@@ -359,7 +373,7 @@ async function verLiquidacion(id){
   try{vs=(await q(sb.from('viajes').select('*, analisis_lab(*)').eq('liquidacion_id',id).order('hora_entrada'))).map(mapViaje)}catch(e){return}
   const filas=vs.map(v=>{const x=valor(v);return[v.id,v.fecha,v.placa,v.lab.tipoReal,(neto(v)/1000).toFixed(2),Math.round(v.lab.precio||0),v.lab.castigo,Math.round(x.neto)]});
   modal(`<div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(l.numero)}</h2><button data-close>Cerrar</button></div>
-  <dl class="kv" style="margin-top:10px"><dt>Proveedor</dt><dd>${esc(P(l.proveedor_id).nombre)} · NIT ${esc(P(l.proveedor_id).nit||'')}</dd><dt>Periodo</dt><dd>${esc(l.desde)} a ${esc(l.hasta)}</dd><dt>Viajes</dt><dd>${l.viajes}</dd><dt>Toneladas</dt><dd>${fT(l.toneladas*1000)}</dd>
+  <dl class="kv" style="margin-top:10px"><dt>Proveedor</dt><dd>${esc(P(l.proveedor_id).nombre)}, NIT ${esc(P(l.proveedor_id).nit||'')}</dd><dt>Periodo</dt><dd>${esc(l.desde)} a ${esc(l.hasta)}</dd><dt>Viajes</dt><dd>${l.viajes}</dd><dt>Toneladas</dt><dd>${fT(l.toneladas*1000)}</dd>
   <dt>Valor bruto</dt><dd>${fCOP(l.valor_bruto)}</dd><dt>Descuento calidad</dt><dd>${fCOP(l.descuento)}</dd><dt>A pagar</dt><dd>${fCOP(l.valor_neto)}</dd><dt>Estado</dt><dd>${l.estado==='pagada'?'Pagada el '+esc(String(l.pagado_en).slice(0,10)):'Por pagar'}</dd><dt>Cerrada</dt><dd>${esc(String(l.creado_en).slice(0,16).replace('T',' '))}</dd></dl>
   <div class="scroll" style="margin-top:12px"><table><thead><tr><th>Viaje</th><th>Fecha</th><th>Tipo</th><th class="num">Neto t</th><th class="num">Precio/t</th><th class="num">Castigo</th><th class="num">A pagar</th></tr></thead><tbody>
   ${filas.map(f=>`<tr class="click" data-v="${esc(f[0])}"><td>${esc(f[0])}</td><td>${esc(f[1])}</td><td>${esc(f[3])}</td><td class="num">${f[4].replace('.',',')}</td><td class="num">${fCOP(f[5])}</td><td class="num">${f1(f[6])} %</td><td class="num">${fCOP(f[7])}</td></tr>`).join('')}</tbody></table></div>
@@ -373,7 +387,7 @@ function vMaestros(){_vMaestros();pintarLogoPrev()}
 function _vMaestros(){
   const vence=d=>{const n=diasHasta(d);return n<0?'<span class="chip c-bad">Vencido</span>':n<=30?'<span class="chip c-warn">'+n+' días</span>':'<span class="chip c-ok">Vigente</span>'};
   const puede=['admin','gerente'].includes(rolAc());
-  $('#view').innerHTML=`<h2>Fichas maestras</h2><p class="mut" style="margin-top:-6px">Se llenan una sola vez; cada viaje toma estos datos automáticamente.${puede?'':' Solo el administrador o el gerente pueden editarlas.'}</p>
+  $('#view').innerHTML=`<div class="cab"><div><h1>Fichas maestras</h1><div class="mut">Se llenan una sola vez; cada viaje toma estos datos automáticamente.${puede?'':' Solo el administrador o el gerente pueden editarlas.'}</div></div></div>
   ${rolAc()==='admin'?vMarca():''}
   <details class="card" ${rolAc()==='admin'?'':'open'}><summary>Proveedores (${DB.proveedores.length})</summary><div class="scroll"><table class="stack"><thead><tr><th>Proveedor</th><th>NIT</th><th>RUCOM</th><th>RUCOM vence</th><th>Estado</th></tr></thead><tbody>
   ${DB.proveedores.map(p=>`<tr><td>${esc(p.nombre)}</td><td>${esc(p.nit)}</td><td>${esc(p.rucom)}</td><td><input type="date" data-rv="${p.id}" value="${esc(p.rucomVence)}" ${puede?'':'disabled'}></td><td>${vence(p.rucomVence)}</td></tr>`).join('')||'<tr><td colspan="5" class="mut">Sin proveedores.</td></tr>'}</tbody></table></div>
@@ -381,7 +395,7 @@ function _vMaestros(){
   <details class="card"><summary>Minas y títulos (${DB.minas.length})</summary><div class="scroll"><table class="stack"><thead><tr><th>Mina</th><th>Proveedor</th><th>Título</th><th>Municipio</th><th>Tipos</th><th>Título vence</th><th>Estado</th></tr></thead><tbody>
   ${DB.minas.map(m=>`<tr><td>${esc(m.nombre)}</td><td>${esc(P(m.prov).nombre)}</td><td>${esc(m.titulo)}</td><td>${esc(m.municipio)}</td><td>${m.tipos.map(t=>t===m.def?'<b>'+esc(t)+'</b>':esc(t)).join(', ')}</td><td><input type="date" data-tv="${m.id}" value="${esc(m.tituloVence)}" ${puede?'':'disabled'}></td><td>${vence(m.tituloVence)}</td></tr>`).join('')||'<tr><td colspan="7" class="mut">Sin minas.</td></tr>'}</tbody></table></div>
   ${puede&&DB.proveedores.length?`<form id="fM" class="f2" style="margin-top:10px"><input name="nombre" placeholder="Nombre de la mina" required><select name="prov">${DB.proveedores.map(p=>`<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select><input name="titulo" placeholder="Título minero" required><input name="municipio" placeholder="Municipio" required>
-  <fieldset style="border:1px solid var(--line);border-radius:10px;padding:8px"><legend class="mut">Tipos que produce</legend>${DB.tipos.map(t=>`<label style="display:inline-flex;gap:6px;margin-right:10px;color:var(--ink)"><input type="checkbox" name="tipos" value="${t.id}" style="width:auto;min-height:0"> ${esc(t.id)}</label>`).join('')}</fieldset>
+  <fieldset><legend class="mut">Tipos que produce</legend>${DB.tipos.map(t=>`<label style="display:inline-flex;gap:6px;margin-right:10px;color:var(--ink)"><input type="checkbox" name="tipos" value="${t.id}" style="width:auto;min-height:0"> ${esc(t.id)}</label>`).join('')}</fieldset>
   <select name="def">${DB.tipos.map(t=>`<option value="${t.id}">Tipo habitual: ${esc(t.nombre)}</option>`).join('')}</select><input name="vence" type="date" required aria-label="Título vence"><button class="dark">Agregar mina</button></form>`:''}<p class="demo">En negrita, el tipo que se propone por defecto en la báscula.</p></details>
   <details class="card"><summary>Vehículos (${DB.vehiculos.length})</summary><div class="scroll"><table class="stack"><thead><tr><th>Placa</th><th>Clase</th><th class="num">Tara</th><th>Proveedor</th><th>Mina habitual</th><th>QR</th></tr></thead><tbody>
   ${DB.vehiculos.map(v=>`<tr><td><b>${esc(v.placa)}</b></td><td>${esc(v.clase)}</td><td class="num">${fKg(v.tara)}</td><td>${esc(P(v.prov).nombre)}</td><td>${esc(M(v.mina).nombre)}</td><td><button data-qrv="${esc(v.placa)}">Ver sticker</button></td></tr>`).join('')||'<tr><td colspan="6" class="mut">Sin vehículos.</td></tr>'}</tbody></table></div>
@@ -393,27 +407,26 @@ function _vMaestros(){
   ${[['castigo_humedad_por_punto','% por punto de humedad sobre el máximo'],['castigo_cenizas_por_punto','% por punto de cenizas sobre el máximo'],['castigo_azufre_por_decima','% por décima de azufre sobre el máximo'],['castigo_fsi_por_punto','% por punto de FSI bajo el mínimo'],['castigo_maximo','Castigo máximo (%)'],['rechazo_cenizas_sobre_max','Rechazo si cenizas superan el máximo en (puntos)'],['rechazo_azufre_sobre_max','Rechazo si azufre supera el máximo en']].map(([k,l])=>`<div><label for="rg_${k}">${l}</label><input id="rg_${k}" name="${k}" type="number" step="any" min="0" required value="${esc(DB.reglas[k]??'')}" ${puede?'':'disabled'}></div>`).join('')}</div>
   ${puede?'<button class="pri" style="margin-top:12px">Guardar reglas</button>':''}</form><p class="demo">Un viaje rechazado se paga en $0. Las reglas nuevas aplican a los análisis que se registren desde ahora.</p></details>
   ${puede?`<details class="card"><summary>Meta y pruebas</summary><div class="f2"><div><label for="inMeta">Meta diaria (toneladas)</label><input id="inMeta" type="number" value="${DB.meta}"></div></div>
-  <div class="row" style="margin-top:12px">${DB.proveedores.length?'':'<button id="seed">Cargar fichas de prueba</button>'}<button id="simDia">Simular 20 viajes de hoy</button>${rolAc()==='admin'?'<button id="borrarDatos" style="color:var(--bad)">Borrar datos de este acopio</button>':''}</div>
+  <div class="row" style="margin-top:12px">${DB.proveedores.length?'':'<button id="seed">Cargar fichas de prueba</button>'}<button id="simDia">Simular 20 viajes de hoy</button>${rolAc()==='admin'?'<button id="borrarDatos" style="color:var(--bad);border-color:var(--bad)">Borrar datos de este acopio</button>':''}</div>
   <p class="demo">Las fichas de prueba llevan "(prueba)" en el nombre. "Borrar datos" elimina viajes, análisis, proveedores, minas y vehículos de este acopio; conserva usuarios, pilas, precios y especificaciones.</p></details>`:''}`;
 }
 
 /* ============ Marca de la empresa: logo y tema ============ */
 let marcaTmp=null;
-const TEMAS=[['clara','Clara','#eef0f2','#fff','#16181b'],['gris','Gris','#d4d8dd','#eceef1','#363c44'],['oscura','Oscura','#101214','#1a1d21','#000']];
+const TEMAS=[['clara','Clara','#eceef0','#fff','#15171a'],['gris','Gris','#d3d7dc','#eceef1','#363c44'],['oscura','Oscura','#0e1012','#181b1f','#000']];
 function vMarca(){
   const e=AC.empresas||{};marcaTmp={logo:e.logo||null,tema:e.tema||'clara'};
   return`<details class="card" open><summary>Marca de ${esc(e.nombre||'la empresa')}</summary>
   <p class="mut">El logo y el tema se aplican a todos los acopios y usuarios de la empresa.</p>
   <div class="row" style="align-items:flex-start;gap:16px">
-   <div><label>Logo</label><div id="logoPrev" style="width:120px;height:120px;border:1px dashed var(--line);border-radius:12px;display:grid;place-items:center;background:#fff;overflow:hidden">${e.logo?'<img alt="Logo actual" style="max-width:100%;max-height:100%">':'<span class="mut" style="color:#5b6068">Sin logo</span>'}</div></div>
+   <div><label>Logo</label><div id="logoPrev" style="width:120px;height:120px;border:1px dashed var(--line2);border-radius:12px;display:grid;place-items:center;background:var(--paperlogo);overflow:hidden">${e.logo?'<img alt="Logo actual" style="max-width:100%;max-height:100%">':'<span class="mut" style="color:var(--inklogo)">Sin logo</span>'}</div></div>
    <div style="flex:1;min-width:220px"><label for="inLogo">Subir logo (PNG, JPG, WEBP o SVG)</label><input id="inLogo" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" style="padding-top:9px">
    <p class="demo">Se ajusta solo a 320 px. Mejor si tiene fondo transparente o blanco.</p><button type="button" id="quitarLogo">Quitar logo</button></div></div>
   <label style="margin-top:14px">Tema</label>
-  <div class="row" role="radiogroup" aria-label="Tema">${TEMAS.map(([k,n,bg,card,top])=>`<label style="flex:1;min-width:96px;margin:0;cursor:pointer"><input type="radio" name="tema" value="${k}" ${marcaTmp.tema===k?'checked':''} style="width:auto;min-height:0;margin:0 6px 0 0">
-   <span style="color:var(--ink);font-weight:600">${n}</span><span style="display:block;margin-top:6px;height:54px;border-radius:10px;border:1px solid var(--line);background:${bg};overflow:hidden"><span style="display:block;height:14px;background:${top}"></span><span style="display:block;margin:8px;height:18px;border-radius:5px;background:${card};box-shadow:inset 0 0 0 1px #8883"></span></span></label>`).join('')}</div>
+  <div class="temas" role="radiogroup" aria-label="Tema">${TEMAS.map(([k,n,bg,card,top])=>`<label><input type="radio" name="tema" value="${k}" ${marcaTmp.tema===k?'checked':''}>${n}<span class="muestra" style="background:${bg}"><span style="height:14px;background:${top}"></span><span style="margin:8px;height:18px;border-radius:5px;background:${card}"></span></span></label>`).join('')}</div>
   <div class="row" style="margin-top:14px"><button class="pri" id="guardarMarca">Guardar marca</button><span class="mut">El tema se ve de inmediato como vista previa.</span></div></details>`;
 }
-function pintarLogoPrev(){const b=$('#logoPrev');if(!b)return;b.innerHTML=marcaTmp.logo?'<img alt="Logo" style="max-width:100%;max-height:100%">':'<span class="mut" style="color:#5b6068">Sin logo</span>';if(marcaTmp.logo)b.firstChild.src=marcaTmp.logo}
+function pintarLogoPrev(){const b=$('#logoPrev');if(!b)return;b.innerHTML=marcaTmp.logo?'<img alt="Logo" style="max-width:100%;max-height:100%">':'<span class="mut" style="color:var(--inklogo)">Sin logo</span>';if(marcaTmp.logo)b.firstChild.src=marcaTmp.logo}
 function leerLogo(file){
   return new Promise((ok,mal)=>{
     if(!file)return mal(new Error('Sin archivo'));if(file.size>5e6)return mal(new Error('La imagen pesa más de 5 MB'));
@@ -494,20 +507,22 @@ const ICO={inicio:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',empresa:'<path
   acopios:'<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>',bascula:'<path d="M12 3v3M5 9h14M6 9l-3 7a3 3 0 0 0 6 0zM18 9l-3 7a3 3 0 0 0 6 0zM12 6v15M8 21h8"/>',
   laboratorio:'<path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7 15h10"/>',patio:'<path d="M2 20l6-9 4 5 3-4 7 8zM2 20h20"/>',
   pagos:'<path d="M3 6h18v12H3zM3 10h18M7 15h4"/>',maestros:'<path d="M4 4h10l6 6v10H4zM14 4v6h6M8 14h8M8 17h5"/>',usuarios:'<path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a5 5 0 0 0-5-5"/>',
-  mas:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>'};
+  mas:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+  amp:'<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',back:'<path d="m15 5-7 7 7 7"/>',warn:'<path d="M12 3 2 20h20zM12 10v4M12 17v.5"/>',x:'<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>',
+  chk:'<path d="m5 12 4 4 10-10"/>',wa:'<path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/>'};
 const NOMBRES={inicio:'Gerente',empresa:'Empresa',acopios:'Acopios',bascula:'Báscula',laboratorio:'Laboratorio',patio:'Patio',pagos:'Pagos',maestros:'Fichas',usuarios:'Usuarios'};
 const svg=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICO[k]+'</svg>';
 function pintarMenu(k,p){
   const muchos=p.length>5;
   $('#tabs').innerHTML=p.map((h,i)=>`<a href="#${h}" title="${NOMBRES[h]}" class="${h===k?'on':''} ${muchos&&i>=4?'extra':''}" ${h===k?'aria-current="page"':''}>${svg(h)}<span>${NOMBRES[h]}</span></a>`).join('')
-    +(muchos?`<button class="mas ${p.indexOf(k)>=4?'on':''}" id="btnMas" style="${p.indexOf(k)>=4?'color:var(--ember)':''}">${svg('mas')}<span>Más</span></button>`:'');
+    +(muchos?`<button class="mas ${p.indexOf(k)>=4?'on':''}" id="btnMas">${svg('mas')}<span>Más</span></button>`:'');
 }
 function hojaMas(){const k=vistaActual(),p=permitidas().slice(4);
   modal(`<div class="row" style="justify-content:space-between"><h2 style="margin:0">Más secciones</h2><button data-close>Cerrar</button></div><div class="hoja">${p.map(h=>`<a href="#${h}" data-close class="${h===k?'on':''}">${svg(h)}${NOMBRES[h]}</a>`).join('')}</div>`)}
 const LS=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k)||'null');localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
 function aplicarMarca(){
   const e=(AC&&AC.empresas)||(YO?null:LS('ultima_marca'))||{},tema=['oscura','gris','clara'].includes(e.tema)?e.tema:'clara';
-  document.documentElement.dataset.tema=tema;
+  document.documentElement.dataset.theme=tema;
   const tc=document.querySelector('meta[name=theme-color]');if(tc)tc.content=getComputedStyle(document.documentElement).getPropertyValue('--top').trim()||'#16181b';
   const ini=(e.nombre||'Acopio Carbón').split(/\s+/).filter(w=>w.length>2).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'AC';
   const lb=$('#logoBox');lb.innerHTML=e.logo?'<img alt="">':esc(ini);if(e.logo)lb.firstChild.src=e.logo;
@@ -524,12 +539,12 @@ function render(){
 function pintarCabecera(){
   const sub=$('header .sub');if(!sub)return;
   if(YO&&(YO.rol==='superadmin'||esEmpresa())&&ACOPIOS.length>1){
-    sub.innerHTML='<select id="selAcopio" aria-label="Cambiar de acopio">'+ACOPIOS.map(a=>`<option value="${a.id}" ${AC&&a.id===AC.id?'selected':''}>${esc(a.nombre)} · ${esc(a.codigo)}${a.activo?'':' (suspendido)'}</option>`).join('')+'</select>';
-  }else sub.textContent=AC?AC.nombre+' · '+AC.codigo:'Recepción de carbón metalúrgico';
+    sub.innerHTML='<select id="selAcopio" aria-label="Cambiar de acopio">'+ACOPIOS.map(a=>`<option value="${a.id}" ${AC&&a.id===AC.id?'selected':''}>${esc(a.nombre)}, ${esc(a.codigo)}${a.activo?'':' (suspendido)'}</option>`).join('')+'</select>';
+  }else sub.textContent=AC?AC.nombre+', '+AC.codigo:'Recepción de carbón metalúrgico';
 }
 function vLogin(){
   $('#tabs').innerHTML='';aplicarMarca();const bc=$('#btnCuenta');if(bc)bc.remove();
-  $('#view').innerHTML=`<div class="card" style="max-width:420px;margin:8vh auto"><h2>Ingresar</h2><p class="mut">Usa el correo y la contraseña que te asignó el administrador.</p>
+  $('#view').innerHTML=`<div class="card login"><span class="logo-box" aria-hidden="true">${$('#logoBox').innerHTML}</span><h2>Ingresar</h2><p class="mut">Usa el correo y la contraseña que te asignó el administrador.</p>
   <form id="fLogin"><label for="lgE">Correo</label><input id="lgE" name="email" type="email" autocomplete="username" required>
   <label for="lgP" style="margin-top:10px">Contraseña</label><input id="lgP" name="pass" type="password" autocomplete="current-password" required>
   <button class="pri" style="width:100%;margin-top:14px">Ingresar</button></form></div>`;
@@ -550,7 +565,7 @@ async function iniciarSesion(){
     let b=$('#btnCuenta');if(!b){b=document.createElement('button');b.id='btnCuenta';b.setAttribute('aria-label','Mi cuenta');$('header .wrap').appendChild(b)}
     b.textContent=(pf&&pf.nombre||session.user.email).split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
     if(!pf||!pf.activo){YO={rol:'-',nombre:session.user.email,email:session.user.email};AC=null;render();return}
-    YO={...pf,email:session.user.email};b.title=YO.nombre+' · '+nombreRol(YO.rol);
+    YO={...pf,email:session.user.email};b.title=YO.nombre+' ('+nombreRol(YO.rol)+')';
     ACOPIOS=await q(sb.from('acopios').select('*, empresas(id,nit,nombre,activo,logo,tema)').order('nombre'));
     if(esEmpresa())ACOPIOS=ACOPIOS.filter(a=>a.empresa_id===YO.empresa_id);else if(YO.rol!=='superadmin')ACOPIOS=ACOPIOS.filter(a=>a.id===YO.acopio_id);
     let id=YO.acopio_id;
@@ -561,7 +576,7 @@ async function iniciarSesion(){
 function vCuenta(){
   const emp=AC&&AC.empresas;
   modal(`<div class="row" style="justify-content:space-between"><h2>Mi cuenta</h2><button data-close>Cerrar</button></div>
-  <dl class="kv"><dt>Nombre</dt><dd>${esc(YO.nombre)}</dd><dt>Correo</dt><dd>${esc(YO.email)}</dd><dt>Rol</dt><dd>${esc(nombreRol(YO.rol))}</dd><dt>Empresa</dt><dd>${esc(emp?emp.nombre:'—')}</dd><dt>Acopio</dt><dd>${esc(AC?AC.nombre+' · '+AC.codigo:'—')}</dd></dl>
+  <dl class="kv"><dt>Nombre</dt><dd>${esc(YO.nombre)}</dd><dt>Correo</dt><dd>${esc(YO.email)}</dd><dt>Rol</dt><dd>${esc(nombreRol(YO.rol))}</dd><dt>Empresa</dt><dd>${esc(emp?emp.nombre:'—')}</dd><dt>Acopio</dt><dd>${esc(AC?AC.nombre+' ('+AC.codigo+')':'—')}</dd></dl>
   <h3 style="margin-top:16px">Cambiar contraseña</h3><form id="fPass"><label for="np1">Nueva contraseña (mínimo 8 caracteres)</label><input id="np1" name="p1" type="password" minlength="8" required autocomplete="new-password">
   <label for="np2" style="margin-top:8px">Repetir contraseña</label><input id="np2" name="p2" type="password" minlength="8" required autocomplete="new-password">
   <button class="pri" style="margin-top:10px">Guardar contraseña</button></form>
@@ -596,9 +611,9 @@ async function vUsuarios(){
     return`<tr><td>${esc(u.nombre)}${u.id===YO.id?' <span class="chip c-n">tú</span>':''}</td><td>${esc(u.email||'')}</td>
     <td><select data-urol="${u.id}" ${ok?'':'disabled'}>${Object.entries(opts).map(([k,l])=>`<option value="${k}" ${k===u.rol?'selected':''}>${l}</option>`).join('')}</select></td>
     <td>${ok?`<button data-uact="${u.id}">${u.activo?'Desactivar':'Activar'}</button> `:''}${u.activo?'<span class="chip c-ok">Activo</span>':'<span class="chip c-bad">Inactivo</span>'}</td></tr>`};
-  const opcRol=Object.entries(ROLES).map(([k,l])=>`<option value="${k}" ${k==='bascula'?'selected':''}>${l} · ${esc(AC.nombre)}</option>`).join('')+(puedeEmpresaUsuarios()?Object.entries(ROLES_EMP).map(([k,l])=>`<option value="${k}">${l} · todos los acopios</option>`).join(''):'');
+  const opcRol=Object.entries(ROLES).map(([k,l])=>`<option value="${k}" ${k==='bascula'?'selected':''}>${l} (${esc(AC.nombre)})</option>`).join('')+(puedeEmpresaUsuarios()?Object.entries(ROLES_EMP).map(([k,l])=>`<option value="${k}">${l} (todos los acopios)</option>`).join(''):'');
   const tabla=(t,lista)=>`<div class="card"><h3>${t}</h3><div class="scroll"><table class="stack"><thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Estado</th></tr></thead><tbody>${lista.map(fila).join('')||'<tr><td colspan="4" class="mut">Sin usuarios.</td></tr>'}</tbody></table></div></div>`;
-  $('#view').innerHTML=`<h2>Usuarios</h2><p class="mut" style="margin-top:-6px">Cada persona entra con su correo y solo ve las pantallas de su rol.</p>
+  $('#view').innerHTML=`<div class="cab"><div><h1>Usuarios</h1><div class="mut">Cada persona entra con su correo y solo ve las pantallas de su rol.</div></div></div>
   ${(YO.rol==='superadmin'||esEmpresa())?tabla('Empresa '+esc(emp.nombre||'')+' (ven todos sus acopios)',USUARIOS.filter(u=>u.empresa_id)):''}
   ${tabla('Acopio '+esc(AC.nombre),USUARIOS.filter(u=>u.acopio_id))}
   ${edita?`<div class="card"><h3>Agregar usuario</h3><form id="fU" class="f2"><input name="nombre" placeholder="Nombre completo" required><input name="email" type="email" placeholder="Correo" required autocomplete="off">
@@ -621,9 +636,9 @@ async function vEmpresa(){
       if(l&&n){const pr=l.precio_ton!=null?+l.precio_ton:((es.find(e=>e.acopio_id===a.id&&e.tipo_id===l.tipo_real)||{}).precio_ton||0);val+=n/1000*pr*(1-Math.min(100,+l.castigo_pct)/100)}});
     return{a,n:mine.length,kg,val,rech,proc}});
   const tot=R.reduce((s,r)=>({n:s.n+r.n,kg:s.kg+r.kg,val:s.val+r.val,rech:s.rech+r.rech,proc:s.proc+r.proc}),{n:0,kg:0,val:0,rech:0,proc:0}),mx=Math.max(...R.map(r=>r.kg),1);
-  $('#view').innerHTML=`<div class="row" style="justify-content:space-between;margin-bottom:12px"><div><h1 style="font-size:clamp(26px,4vw,36px)">${esc(emp.nombre||'Empresa')}: ${fT(tot.kg)} ${empR==='hoy'?'hoy':'en '+empR+' días'}</h1>
-   <div class="mut">NIT ${esc(emp.nit||'—')} · ${acs.length} acopio${acs.length===1?'':'s'}</div></div>
-   <div class="seg">${[['hoy','Hoy'],['7','7 días'],['30','30 días']].map(([k,l])=>`<button data-er="${k}" class="${empR===k?'on':''}">${l}</button>`).join('')}</div></div>
+  $('#view').innerHTML=`<div class="cab"><div><h1>${esc(emp.nombre||'Empresa')}: ${fT(tot.kg)} ${empR==='hoy'?'hoy':'en '+empR+' días'}</h1>
+   <div class="mut">NIT ${esc(emp.nit||'—')}, ${acs.length} acopio${acs.length===1?'':'s'}</div></div>
+   <div class="cab-acc"><div class="seg" role="group" aria-label="Periodo">${[['hoy','Hoy'],['7','7 días'],['30','30 días']].map(([k,l])=>`<button data-er="${k}" class="${empR===k?'on':''}" aria-pressed="${empR===k}">${l}</button>`).join('')}</div></div></div>
   <div class="kpis"><div class="kpi hero"><div class="l">Toneladas netas</div><div class="v">${(tot.kg/1000).toLocaleString('es-CO',{maximumFractionDigits:1})}</div></div>
    <div class="kpi"><div class="l">Viajes</div><div class="v">${tot.n}</div></div><div class="kpi"><div class="l">En proceso</div><div class="v">${tot.proc}</div></div>
    <div class="kpi"><div class="l">Rechazados</div><div class="v" style="color:${tot.rech?'var(--bad)':'inherit'}">${tot.rech}</div></div>
@@ -642,8 +657,8 @@ async function vAcopios(){
   if(vistaActual()!=='acopios')return;
   pintarCabecera();
   const cu=id=>us.filter(u=>u.acopio_id===id&&u.activo).length,cv=id=>vh.filter(v=>v.acopio_id===id).length;
-  $('#view').innerHTML=`<h2>Empresas y acopios</h2><p class="mut" style="margin-top:-6px">Cada empresa (NIT) puede tener varios acopios. Los datos de cada acopio solo los ve su gente y los usuarios de su empresa. Tú los ves todos.</p>
-  ${emps.map(e=>{const acs=ACOPIOS.filter(a=>a.empresa_id===e.id);return`<div class="card"><div class="row" style="justify-content:space-between"><div><h3 style="margin:0">${esc(e.nombre)}</h3><div class="mut">NIT ${esc(e.nit||'—')} · ${us.filter(u=>u.empresa_id===e.id&&u.activo).length} usuario(s) de empresa</div></div>
+  $('#view').innerHTML=`<div class="cab"><div><h1>Empresas y acopios</h1><div class="mut">Cada empresa (NIT) puede tener varios acopios. Los datos de cada acopio solo los ve su gente y los usuarios de su empresa. Tú los ves todos.</div></div></div>
+  ${emps.map(e=>{const acs=ACOPIOS.filter(a=>a.empresa_id===e.id);return`<div class="card"><div class="row" style="justify-content:space-between"><div><h3 style="margin:0">${esc(e.nombre)}</h3><div class="mut">NIT ${esc(e.nit||'—')}, ${us.filter(u=>u.empresa_id===e.id&&u.activo).length} usuario(s) de empresa</div></div>
    <div class="row">${e.activo?'<span class="chip c-ok">Activa</span>':'<span class="chip c-bad">Suspendida</span>'}<button data-esusp="${e.id}">${e.activo?'Suspender empresa':'Reactivar empresa'}</button></div></div>
    <div class="scroll" style="margin-top:10px"><table class="stack"><thead><tr><th>Código</th><th>Acopio</th><th>Municipio</th><th class="num">Usuarios</th><th class="num">Viajes hoy</th><th>Estado</th><th>Acción</th></tr></thead><tbody>
    ${acs.map(a=>`<tr><td><b>${esc(a.codigo)}</b></td><td>${esc(a.nombre)}</td><td>${esc(a.municipio||'')}</td><td class="num">${cu(a.id)}</td><td class="num">${cv(a.id)}</td>
@@ -654,7 +669,7 @@ async function vAcopios(){
    <div><label>Razón social (solo si la empresa es nueva)</label><input name="razon" id="aRazon"></div>
    <div><label>Nombre del acopio</label><input name="nombre" required></div><div><label>Municipio</label><input name="municipio" required placeholder="Ej. Samacá"></div></div>
    <p class="mut" id="aNitInfo" style="margin:8px 0 0"></p>
-   <h3 style="margin-top:14px">Administrador</h3><div class="f2">
+   <h3 class="sec">Administrador</h3><div class="f2">
    <div><label>Tipo</label><select name="atipo"><option value="admin">Del acopio (solo este acopio)</option><option value="admin_empresa">De la empresa (todos sus acopios)</option><option value="">No crear ahora</option></select></div>
    <div><label>Nombre</label><input name="anombre"></div><div><label>Correo</label><input name="aemail" type="email" autocomplete="off"></div>
    <div><label>Contraseña inicial (mín. 8)</label><input name="aclave" type="text" minlength="8" autocomplete="off"></div></div>
@@ -689,6 +704,8 @@ document.addEventListener('click',async e=>{
   if(b.id==='btnMas'){hojaMas();return}
   if(b.id==='guardarMarca'){guardarMarca();return}
   if(b.id==='quitarLogo'){marcaTmp.logo=null;pintarLogoPrev();return}
+  if(d.mz){mezcla=d.mz;vInicio();return}
+  if(d.lf){if(LV){LV.f=d.lf;pintarLista()}return}
   if(d.amp){ampliar(d.amp);return}
   if(d.ampg){const g=GRUPOS.find(x=>x.k===d.ampg);if(g)listaViajes(g.n,g.vs,g.sub);return}
   if(d.cerrar){confirmarCierre(d.cerrar);return}
@@ -699,7 +716,7 @@ document.addEventListener('click',async e=>{
   if(d.esusp){if(ocupado)return;ocupado=true;try{const e=(await q(sb.from('empresas').select('*').eq('id',d.esusp)))[0];await q(sb.from('empresas').update({activo:!e.activo}).eq('id',e.id));toast(e.nombre+(e.activo?' suspendida':' reactivada'))}catch(e){}finally{ocupado=false}vAcopios();return}
   if(d.susp){if(ocupado)return;const a=ACOPIOS.find(x=>x.id===d.susp);ocupado=true;try{await q(sb.from('acopios').update({activo:!a.activo}).eq('id',a.id));toast(a.nombre+(a.activo?' suspendido':' reactivado'))}catch(e){}finally{ocupado=false}vAcopios();return}
   if(d.uact){if(ocupado)return;const u=USUARIOS.find(x=>x.id===d.uact);ocupado=true;try{await q(sb.from('perfiles').update({activo:!u.activo}).eq('id',u.id));toast(u.nombre+(u.activo?' desactivado':' activado'))}catch(e){}finally{ocupado=false}vUsuarios();return}
-  if(b.id==='borrarDatos'){modal(`<h2>¿Borrar los datos de ${esc(AC.nombre)}?</h2><p>Se eliminan todos los viajes, análisis, proveedores, minas y vehículos de este acopio. Se conservan usuarios, pilas, precios y especificaciones. No se puede deshacer.</p><div class="row"><button class="pri" id="borrarOk" style="background:var(--bad);border-color:var(--bad)">Sí, borrar</button><button data-close>Cancelar</button></div>`);return}
+  if(b.id==='borrarDatos'){modal(`<h2>¿Borrar los datos de ${esc(AC.nombre)}?</h2><p>Se eliminan todos los viajes, análisis, proveedores, minas y vehículos de este acopio. Se conservan usuarios, pilas, precios y especificaciones. No se puede deshacer.</p><div class="row"><button class="peligro" id="borrarOk">Sí, borrar</button><button data-close>Cancelar</button></div>`);return}
   if(b.id==='borrarOk'){if(ocupado)return;ocupado=true;cerrar();cargando('Borrando…');try{await q(sb.rpc('borrar_datos_acopio',{ac:ACID()}));toast('Datos borrados')}catch(e){}finally{ocupado=false}await entrarAcopio(ACID());return}
   if(d.r){rango=d.r;vInicio()}
   else if(b.id==='btnWa')resumenWa();
@@ -727,7 +744,7 @@ document.addEventListener('change',async e=>{
   const t=e.target,d=t.dataset;
   try{
     if(t.id==='inLogo'){try{marcaTmp.logo=await leerLogo(t.files[0]);pintarLogoPrev();toast('Logo listo: pulsa Guardar marca')}catch(err){toast(err.message)}t.value='';return}
-    if(t.name==='tema'&&marcaTmp){marcaTmp.tema=t.value;document.documentElement.dataset.tema=t.value;return}
+    if(t.name==='tema'&&marcaTmp){marcaTmp.tema=t.value;document.documentElement.dataset.theme=t.value;return}
     if(t.id==='selAcopio'){location.hash='#inicio';await entrarAcopio(t.value)}
     else if(t.id==='selMina'){bState.mina=t.value;bState.tipo=null;vBascula()}
     else if(t.id==='selSal'){bState.salidaId=t.value||null;const v=DB.viajes.find(x=>x.id===t.value);if(v&&V(v.placa))BasculaSimulada.subir(Math.round((V(v.placa).tara+(rnd()*2-1)*80)/10)*10);vBascula()}

@@ -1,7 +1,7 @@
 # Contexto para continuar · App Acopio de Carbón
 
 Documento de traspaso entre sesiones. Léelo completo antes de tocar código.
-Última actualización: 06-12-2026.
+Última actualización: 06-12-2026 (tarde, después del rediseño).
 
 ## Qué es
 App web multi-empresa para la **recepción de carbón metalúrgico en centros de acopio**:
@@ -38,7 +38,7 @@ Modelo:
 Gerente (reporte completo, conciliación por etapas, fichas ampliables a pantalla completa con "‹ Volver"),
 Empresa (consolidado de acopios), Báscula (indicador con **báscula simulada** detrás de un adaptador `Bascula`/`BasculaSimulada`), Laboratorio, Patio, Pagos (por liquidar / liquidaciones / pagadas), Fichas (marca, proveedores, minas, vehículos, precios, reglas de castigo, meta, datos de prueba), Usuarios, Acopios (superadmin).
 Navegación: barra inferior en celular (4 accesos + "Más"), menú superior en escritorio. Tiempo real con canal Supabase filtrado por acopio.
-Diseño actual: fuentes Archivo / Archivo Narrow, acento #e8572a (coque), temas por CSS `data-tema`.
+Diseño actual (rediseño Hallmark del 06-12-2026, commit a3f8cdb): fuente Archivo variable (la versión angosta sale de `font-stretch`), acento coque #e8572a, todos los colores como tokens en `:root` y temas por CSS `data-theme` (clara | gris | oscura; en la base de datos sigue la columna `tema`). Gerente: bloque de toneladas con anillo de meta, **recorrido de los viajes** (conciliación por etapas, cada etapa abre su lista), 4 cifras tocables, alertas, mezcla con pestañas Tipo/Origen/Proveedor, llegadas por hora, inventario, calidad y últimos viajes. Fichas ampliadas con totales y filtros (Sin salida, Sin análisis, Sin pila, Rechazados, Completos). Báscula con indicador grande y botón de captura fijo abajo en el celular.
 
 ## Cómo se prueba (no hay acceso a Supabase desde el sandbox)
 1. SQL: PostgreSQL 16 local con "stubs" de `auth`, `storage` y la publicación `supabase_realtime`; correr scripts y pruebas de permisos por rol con `set role authenticated` + `request.jwt.sub`.
@@ -52,5 +52,8 @@ Diseño actual: fuentes Archivo / Archivo Narrow, acento #e8572a (coque), temas 
 - WhatsApp automático (API oficial), recuperación de contraseña por correo, liquidar viajes de más de 30 días, Supabase Pro antes de producción.
 - Fase siguiente del proyecto: patio → mezclas → hornos de coque.
 
-## Próximo trabajo pedido (06-12-2026)
-**Rediseño completo** de la App: más interactiva, más amigable de navegar, moderna, con dashboards deslumbrantes, sin perder ninguna función ni los permisos. Mantener "Gerente" como reporte completo y conciliado con fichas ampliables, y navegación pensada para el celular. Mantener las 3 plantillas por empresa (Oscura, Gris, Clara) y el logo.
+## Pruebas del rediseño
+Mock de supabase-js en memoria (empresa demo, 2 acopios, 30 días de viajes, liquidaciones) y Playwright: se probaron crear viaje, salida, bloqueo por RUCOM, laboratorio, patio, cerrar y pagar liquidación, filtros, menús de los 9 roles y capturas a 390 y 1280 px en las 3 plantillas. El mock y el script quedaron en el sandbox de la sesión (no en el repo); si se necesitan, se rehacen con esta descripción.
+
+## Próximo trabajo
+Pendientes de la lista anterior. El rediseño pedido el 06-12-2026 ya está publicado.

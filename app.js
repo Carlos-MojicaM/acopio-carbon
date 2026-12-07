@@ -420,31 +420,54 @@ async function verLiquidacion(id){
     navigator.clipboard.writeText(rows.map(r=>r.join('\t')).join('\n')).then(()=>toast('Copiado: pégalo en Excel'),()=>toast('No se pudo copiar'))};
 }
 
+/* ============ Datos por rol: cada rol llena lo suyo (igual que los permisos de Supabase v2.5) ============ */
+const DATOS={proveedores:['admin','gerente','contabilidad'],minas:['admin','gerente','contabilidad'],vehiculos:['admin','gerente','bascula'],
+  precios:['admin','gerente'],calidad:['admin','gerente','laboratorio'],reglas:['admin','gerente','laboratorio'],pilas:['admin','gerente','patio'],meta:['admin','gerente'],pruebas:['admin','gerente']};
+const ed=k=>(DATOS[k]||[]).includes(rolAc());
+function pendientes(){const r=[],tp=DB.tipos||[];
+  if(ed('proveedores'))r.push(['fx-prov','Registrar al menos un proveedor con su RUCOM',DB.proveedores.length>0]);
+  if(ed('minas'))r.push(['fx-minas','Registrar las minas y títulos de cada proveedor',DB.minas.length>0]);
+  if(ed('vehiculos'))r.push(['fx-veh','Registrar los vehículos con su tara',DB.vehiculos.length>0]);
+  if(ed('precios'))r.push(['fx-esp','Poner el precio por tonelada de cada tipo de carbón',tp.length>0&&tp.every(t=>t.precio>0)]);
+  if(ed('calidad'))r.push(['fx-esp','Fijar los límites de calidad de cada tipo',tp.length>0&&tp.every(t=>t.spec.hum>0&&t.spec.cen>0&&t.spec.az>0)]);
+  if(ed('reglas'))r.push(['fx-reglas','Definir las reglas de castigo y rechazo',Object.keys(DB.reglas||{}).length>0]);
+  if(ed('pilas'))r.push(['fx-pilas','Crear las pilas del patio con su capacidad',DB.pilas.length>0]);
+  if(ed('meta'))r.push(['fx-meta','Fijar la meta diaria de toneladas',DB.meta>0]);
+  return r}
+const faltanDatos=()=>pendientes().some(x=>!x[2]);
 function vMaestros(){_vMaestros();pintarLogoPrev()}
 function _vMaestros(){
   const vence=d=>{const n=diasHasta(d);return n<0?'<span class="chip c-bad">Vencido</span>':n<=30?'<span class="chip c-warn">'+n+' días</span>':'<span class="chip c-ok">Vigente</span>'};
-  const puede=['admin','gerente'].includes(rolAc());
-  $('#view').innerHTML=`<div class="cab"><div><h1>Fichas maestras</h1><div class="mut">Se llenan una sola vez; cada viaje toma estos datos automáticamente.${puede?'':' Solo el administrador o el gerente pueden editarlas.'}</div></div></div>
-  <div class="fichas anim">${[['fx-prov','Proveedores',DB.proveedores.length,'usuarios'],['fx-minas','Minas y títulos',DB.minas.length,'patio'],['fx-veh','Vehículos',DB.vehiculos.length,'bascula'],['fx-docs','Documentos por vencer',DB.proveedores.filter(p=>diasHasta(p.rucomVence)<=30).length+DB.minas.filter(m=>diasHasta(m.tituloVence)<=30).length,'warn']].map(([id,l,n,ic])=>`<a href="#${id}" data-fx="${id}" class="fx ${ic==='warn'&&n?'w':''}">${svg(ic)}<b>${cnt(n,'n',n)}</b><span>${l}</span></a>`).join('')}</div>
+  const todo=['admin','gerente'].includes(rolAc()),pen=pendientes(),hechos=pen.filter(x=>x[2]).length,porVencer=DB.proveedores.filter(p=>diasHasta(p.rucomVence)<=30).length+DB.minas.filter(m=>diasHasta(m.tituloVence)<=30).length;
+  const tiles=[ed('proveedores')&&['fx-prov','Proveedores',DB.proveedores.length,'usuarios'],ed('minas')&&['fx-minas','Minas y títulos',DB.minas.length,'patio'],ed('vehiculos')&&['fx-veh','Vehículos',DB.vehiculos.length,'bascula'],ed('pilas')&&['fx-pilas','Pilas',DB.pilas.length,'patio'],(ed('calidad')||ed('precios'))&&['fx-esp','Tipos de carbón',DB.tipos.length,'laboratorio'],ed('proveedores')&&['fx-prov','Documentos por vencer',porVencer,'warn']].filter(Boolean);
+  $('#view').innerHTML=`<div class="cab"><div><h1>${todo?'Datos del acopio':'Datos de '+esc(nombreRol(YO.rol).toLowerCase())}</h1><div class="mut">${todo?'Como '+esc(nombreRol(YO.rol).toLowerCase())+' ves y editas todos los datos del acopio.':'Solo ves y editas lo que le corresponde a tu rol; lo demás lo llenan sus responsables.'} Se llenan una vez y las demás pantallas los usan solos.</div></div></div>
+  <div class="card anim chk"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${hechos===pen.length?'Tus datos están completos':'Lo que te falta llenar'}</h3><span class="chip ${hechos===pen.length?'c-ok':'c-warn'}">${hechos} de ${pen.length}</span></div>
+   <div class="meter"><i class="gx" style="width:${pen.length?(hechos/pen.length*100).toFixed(0):100}%"></i></div>
+   <div class="pasos">${pen.map(([id,l,ok])=>`<a href="#${id}" data-fx="${id}" class="paso ${ok?'ok':''}">${svg(ok?'chk':'warn')}<span>${l}</span></a>`).join('')}</div></div>
+  ${tiles.length>=3?`<div class="fichas anim">${tiles.map(([id,l,n,ic])=>`<a href="#${id}" data-fx="${id}" class="fx ${ic==='warn'&&n?'w':''}">${svg(ic)}<b>${cnt(n,'n',n)}</b><span>${l}</span></a>`).join('')}</div>`:''}
   ${rolAc()==='admin'?vMarca():''}
-  <details class="card" id="fx-prov" ${rolAc()==='admin'?'':'open'}><summary>${svg('usuarios')}Proveedores (${DB.proveedores.length})</summary><div class="scroll"><table class="stack"><thead><tr><th>Proveedor</th><th>NIT</th><th>RUCOM</th><th>RUCOM vence</th><th>Estado</th></tr></thead><tbody>
-  ${DB.proveedores.map(p=>`<tr><td>${esc(p.nombre)}</td><td>${esc(p.nit)}</td><td>${esc(p.rucom)}</td><td><input type="date" data-rv="${p.id}" value="${esc(p.rucomVence)}" ${puede?'':'disabled'}></td><td>${vence(p.rucomVence)}</td></tr>`).join('')||'<tr><td colspan="5" class="mut">Sin proveedores.</td></tr>'}</tbody></table></div>
-  ${puede?`<form id="fP" class="f2" style="margin-top:10px"><input name="nombre" placeholder="Nombre o razón social" required><input name="nit" placeholder="NIT o cédula" required><input name="rucom" placeholder="RUCOM" required><input name="vence" type="date" required aria-label="RUCOM vence"><button class="dark">Agregar proveedor</button></form>`:''}</details>
-  <details class="card" id="fx-minas"><summary>${svg('patio')}Minas y títulos (${DB.minas.length})</summary><div class="scroll"><table class="stack"><thead><tr><th>Mina</th><th>Proveedor</th><th>Título</th><th>Municipio</th><th>Tipos</th><th>Título vence</th><th>Estado</th></tr></thead><tbody>
-  ${DB.minas.map(m=>`<tr><td>${esc(m.nombre)}</td><td>${esc(P(m.prov).nombre)}</td><td>${esc(m.titulo)}</td><td>${esc(m.municipio)}</td><td>${m.tipos.map(t=>t===m.def?'<b>'+esc(t)+'</b>':esc(t)).join(', ')}</td><td><input type="date" data-tv="${m.id}" value="${esc(m.tituloVence)}" ${puede?'':'disabled'}></td><td>${vence(m.tituloVence)}</td></tr>`).join('')||'<tr><td colspan="7" class="mut">Sin minas.</td></tr>'}</tbody></table></div>
-  ${puede&&DB.proveedores.length?`<form id="fM" class="f2" style="margin-top:10px"><input name="nombre" placeholder="Nombre de la mina" required><select name="prov">${DB.proveedores.map(p=>`<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select><input name="titulo" placeholder="Título minero" required><input name="municipio" placeholder="Municipio" required>
+  ${ed('proveedores')?`<details class="card" id="fx-prov" ${rolAc()==='admin'?'':'open'}><summary>${svg('usuarios')}Proveedores (${DB.proveedores.length})</summary><div class="scroll"><table class="stack"><thead><tr><th>Proveedor</th><th>NIT</th><th>RUCOM</th><th>RUCOM vence</th><th>Estado</th></tr></thead><tbody>
+  ${DB.proveedores.map(p=>`<tr><td>${esc(p.nombre)}</td><td>${esc(p.nit)}</td><td>${esc(p.rucom)}</td><td><input type="date" data-rv="${p.id}" value="${esc(p.rucomVence)}"></td><td>${vence(p.rucomVence)}</td></tr>`).join('')||'<tr><td colspan="5" class="mut">Sin proveedores.</td></tr>'}</tbody></table></div>
+  ${`<form id="fP" class="f2" style="margin-top:10px"><input name="nombre" placeholder="Nombre o razón social" required><input name="nit" placeholder="NIT o cédula" required><input name="rucom" placeholder="RUCOM" required><input name="vence" type="date" required aria-label="RUCOM vence"><button class="dark">Agregar proveedor</button></form>`}</details>`:''}
+  ${ed('minas')?`<details class="card" id="fx-minas"><summary>${svg('patio')}Minas y títulos (${DB.minas.length})</summary><div class="scroll"><table class="stack"><thead><tr><th>Mina</th><th>Proveedor</th><th>Título</th><th>Municipio</th><th>Tipos</th><th>Título vence</th><th>Estado</th></tr></thead><tbody>
+  ${DB.minas.map(m=>`<tr><td>${esc(m.nombre)}</td><td>${esc(P(m.prov).nombre)}</td><td>${esc(m.titulo)}</td><td>${esc(m.municipio)}</td><td>${m.tipos.map(t=>t===m.def?'<b>'+esc(t)+'</b>':esc(t)).join(', ')}</td><td><input type="date" data-tv="${m.id}" value="${esc(m.tituloVence)}"></td><td>${vence(m.tituloVence)}</td></tr>`).join('')||'<tr><td colspan="7" class="mut">Sin minas.</td></tr>'}</tbody></table></div>
+  ${DB.proveedores.length?`<form id="fM" class="f2" style="margin-top:10px"><input name="nombre" placeholder="Nombre de la mina" required><select name="prov">${DB.proveedores.map(p=>`<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select><input name="titulo" placeholder="Título minero" required><input name="municipio" placeholder="Municipio" required>
   <fieldset><legend class="mut">Tipos que produce</legend>${DB.tipos.map(t=>`<label style="display:inline-flex;gap:6px;margin-right:10px;color:var(--ink)"><input type="checkbox" name="tipos" value="${t.id}" style="width:auto;min-height:0"> ${esc(t.id)}</label>`).join('')}</fieldset>
-  <select name="def">${DB.tipos.map(t=>`<option value="${t.id}">Tipo habitual: ${esc(t.nombre)}</option>`).join('')}</select><input name="vence" type="date" required aria-label="Título vence"><button class="dark">Agregar mina</button></form>`:''}<p class="demo">En negrita, el tipo que se propone por defecto en la báscula.</p></details>
-  <details class="card" id="fx-veh"><summary>${svg('bascula')}Vehículos (${DB.vehiculos.length})</summary><div class="scroll"><table class="stack"><thead><tr><th>Placa</th><th>Clase</th><th class="num">Tara</th><th>Proveedor</th><th>Mina habitual</th><th>QR</th></tr></thead><tbody>
+  <select name="def">${DB.tipos.map(t=>`<option value="${t.id}">Tipo habitual: ${esc(t.nombre)}</option>`).join('')}</select><input name="vence" type="date" required aria-label="Título vence"><button class="dark">Agregar mina</button></form>`:''}<p class="demo">En negrita, el tipo que se propone por defecto en la báscula.</p></details>`:''}
+  ${ed('vehiculos')?`<details class="card" id="fx-veh" ${rolAc()==='bascula'?'open':''}><summary>${svg('bascula')}Vehículos (${DB.vehiculos.length})</summary><div class="scroll"><table class="stack"><thead><tr><th>Placa</th><th>Clase</th><th class="num">Tara</th><th>Proveedor</th><th>Mina habitual</th><th>QR</th></tr></thead><tbody>
   ${DB.vehiculos.map(v=>`<tr><td><b>${esc(v.placa)}</b></td><td>${esc(v.clase)}</td><td class="num">${fKg(v.tara)}</td><td>${esc(P(v.prov).nombre)}</td><td>${esc(M(v.mina).nombre)}</td><td><button data-qrv="${esc(v.placa)}">Ver sticker</button></td></tr>`).join('')||'<tr><td colspan="6" class="mut">Sin vehículos.</td></tr>'}</tbody></table></div>
-  <div class="row" style="margin-top:10px"><button class="dark" id="addV">Agregar vehículo</button></div></details>
-  <details class="card"><summary>${svg('laboratorio')}Tipos de carbón, especificación y precio</summary><div class="scroll"><table><thead><tr><th>Tipo</th><th class="num">Precio $/t</th><th class="num">Humedad máx.</th><th class="num">Cenizas máx.</th><th class="num">Azufre máx.</th><th class="num">FSI mín.</th></tr></thead><tbody>
-  ${DB.tipos.map(t=>`<tr><td>${esc(t.nombre)}</td>${[['precio_ton',t.precio],['humedad_max',t.spec.hum],['cenizas_max',t.spec.cen],['azufre_max',t.spec.az],['fsi_min',t.spec.fsi]].map(([k,v])=>`<td><input type="number" step="any" data-tp="${t.id}" data-k="${k}" value="${v}" style="min-width:90px;text-align:right" ${puede?'':'disabled'}></td>`).join('')}</tr>`).join('')}</tbody></table></div>
-  <p class="demo">Valores iniciales de prueba: cámbialos por los reales. Los cambios aplican a los viajes que se analicen desde ahora; los ya analizados conservan su precio y castigo.</p></details>
-  <details class="card"><summary>${svg('warn')}Reglas de castigo y rechazo</summary><form id="fReglas"><div class="f2">
-  ${[['castigo_humedad_por_punto','% por punto de humedad sobre el máximo'],['castigo_cenizas_por_punto','% por punto de cenizas sobre el máximo'],['castigo_azufre_por_decima','% por décima de azufre sobre el máximo'],['castigo_fsi_por_punto','% por punto de FSI bajo el mínimo'],['castigo_maximo','Castigo máximo (%)'],['rechazo_cenizas_sobre_max','Rechazo si cenizas superan el máximo en (puntos)'],['rechazo_azufre_sobre_max','Rechazo si azufre supera el máximo en']].map(([k,l])=>`<div><label for="rg_${k}">${l}</label><input id="rg_${k}" name="${k}" type="number" step="any" min="0" required value="${esc(DB.reglas[k]??'')}" ${puede?'':'disabled'}></div>`).join('')}</div>
-  ${puede?'<button class="pri" style="margin-top:12px">Guardar reglas</button>':''}</form><p class="demo">Un viaje rechazado se paga en $0. Las reglas nuevas aplican a los análisis que se registren desde ahora.</p></details>
-  ${puede?`<details class="card"><summary>${svg('inicio')}Meta y pruebas</summary><div class="f2"><div><label for="inMeta">Meta diaria (toneladas)</label><input id="inMeta" type="number" value="${DB.meta}"></div></div>
+  <div class="row" style="margin-top:10px"><button class="dark" id="addV">Agregar vehículo</button></div></details>`:''}
+  ${ed('precios')||ed('calidad')?`<details class="card" id="fx-esp" ${rolAc()==='laboratorio'?'open':''}><summary>${svg('laboratorio')}Tipos de carbón${ed('calidad')?', especificación':''}${ed('precios')?' y precio':''}</summary><div class="scroll"><table><thead><tr><th>Tipo</th>${ed('precios')?'<th class="num">Precio $/t</th>':''}<th class="num">Humedad máx.</th><th class="num">Cenizas máx.</th><th class="num">Azufre máx.</th><th class="num">FSI mín.</th></tr></thead><tbody>
+  ${DB.tipos.map(t=>`<tr><td><i class="sw ${cTipo(t.id)}"></i>${esc(t.nombre)}</td>${[['precio_ton',t.precio],['humedad_max',t.spec.hum],['cenizas_max',t.spec.cen],['azufre_max',t.spec.az],['fsi_min',t.spec.fsi]].filter(([k])=>k!=='precio_ton'||ed('precios')).map(([k,v])=>`<td><input type="number" step="any" data-tp="${t.id}" data-k="${k}" value="${v}" aria-label="${esc(t.nombre)}: ${k.replace('_',' ')}" style="min-width:90px;text-align:right" ${(k==='precio_ton'?ed('precios'):ed('calidad'))?'':'disabled'}></td>`).join('')}</tr>`).join('')}</tbody></table></div>
+  <p class="demo">Valores iniciales de prueba: cámbialos por los reales. Los cambios aplican a los viajes que se analicen desde ahora; los ya analizados conservan su precio y castigo.</p></details>`:''}
+  ${ed('reglas')?`<details class="card" id="fx-reglas"><summary>${svg('warn')}Reglas de castigo y rechazo</summary><form id="fReglas"><div class="f2">
+  ${[['castigo_humedad_por_punto','% por punto de humedad sobre el máximo'],['castigo_cenizas_por_punto','% por punto de cenizas sobre el máximo'],['castigo_azufre_por_decima','% por décima de azufre sobre el máximo'],['castigo_fsi_por_punto','% por punto de FSI bajo el mínimo'],['castigo_maximo','Castigo máximo (%)'],['rechazo_cenizas_sobre_max','Rechazo si cenizas superan el máximo en (puntos)'],['rechazo_azufre_sobre_max','Rechazo si azufre supera el máximo en']].map(([k,l])=>`<div><label for="rg_${k}">${l}</label><input id="rg_${k}" name="${k}" type="number" step="any" min="0" required value="${esc(DB.reglas[k]??'')}"></div>`).join('')}</div>
+  <button class="pri" style="margin-top:12px">Guardar reglas</button></form><p class="demo">Un viaje rechazado se paga en $0. Las reglas nuevas aplican a los análisis que se registren desde ahora.</p></details>`:''}
+  ${ed('pilas')?`<details class="card" id="fx-pilas" ${rolAc()==='patio'?'open':''}><summary>${svg('patio')}Pilas del patio (${DB.pilas.length})</summary><div class="scroll"><table class="stack"><thead><tr><th>Pila</th><th>Tipo de carbón</th><th class="num">Capacidad (t)</th></tr></thead><tbody>
+  ${DB.pilas.map(p=>`<tr><td><b>${esc(p.nombre)}</b></td><td><i class="sw ${cTipo(p.tipo)}"></i>${esc(T(p.tipo).nombre||p.tipo||'')}</td><td><input type="number" min="1" step="any" data-pcap="${p.id}" value="${p.cap}" aria-label="Capacidad de ${esc(p.nombre)}" style="min-width:110px;text-align:right"></td></tr>`).join('')||'<tr><td colspan="3" class="mut">Sin pilas.</td></tr>'}</tbody></table></div>
+  <form id="fPila" class="f2" style="margin-top:10px"><input name="nombre" placeholder="Nombre de la pila, p. ej. Pila MV-2" required><select name="tipo" aria-label="Tipo de carbón">${DB.tipos.map(t=>`<option value="${t.id}">${esc(t.nombre)}</option>`).join('')}</select><input name="cap" type="number" min="1" step="any" placeholder="Capacidad en toneladas" required><button class="dark">Agregar pila</button></form>
+  <p class="demo">Patio usa estas pilas para descargar cada viaje; el tipo sirve para sugerir la pila.</p></details>`:''}
+  ${ed('meta')?`<details class="card" id="fx-meta"><summary>${svg('inicio')}Meta y pruebas</summary><div class="f2"><div><label for="inMeta">Meta diaria (toneladas)</label><input id="inMeta" type="number" value="${DB.meta}"></div></div>
   <div class="row" style="margin-top:12px">${DB.proveedores.length?'':'<button id="seed">Cargar fichas de prueba</button>'}<button id="simDia">Simular 20 viajes de hoy</button>${rolAc()==='admin'?'<button id="borrarDatos" style="color:var(--bad);border-color:var(--bad)">Borrar datos de este acopio</button>':''}</div>
   <p class="demo">Las fichas de prueba llevan "(prueba)" en el nombre. "Borrar datos" elimina viajes, análisis, proveedores, minas y vehículos de este acopio; conserva usuarios, pilas, precios y especificaciones.</p></details>`:''}`;
 }
@@ -538,7 +561,7 @@ const rolAc=()=>!YO?null:YO.rol==='superadmin'?'admin':YO.rol==='admin_empresa'?
 const vistas={empresa:vEmpresa,inicio:vInicio,bascula:vBascula,laboratorio:vLab,patio:vPatio,pagos:vPagos,maestros:vMaestros,usuarios:vUsuarios,acopios:vAcopios};
 const PERMISOS={superadmin:['inicio','empresa','acopios','pagos','bascula','laboratorio','patio','maestros','usuarios'],
   admin_empresa:['empresa','inicio','pagos','maestros','bascula','laboratorio','patio','usuarios'],gerente_empresa:['empresa','inicio','pagos','maestros','usuarios'],
-  admin:['inicio','bascula','laboratorio','patio','pagos','maestros','usuarios'],gerente:['inicio','pagos','maestros'],bascula:['bascula'],laboratorio:['laboratorio'],patio:['patio'],contabilidad:['pagos','inicio']};
+  admin:['inicio','bascula','laboratorio','patio','pagos','maestros','usuarios'],gerente:['inicio','pagos','maestros'],bascula:['bascula','maestros'],laboratorio:['laboratorio','maestros'],patio:['patio','maestros'],contabilidad:['pagos','inicio','maestros']};
 const permitidas=()=>{if(!YO)return[];const p=PERMISOS[YO.rol]||[];return AC?p:p.filter(k=>k==='acopios')};
 const vistaActual=()=>{const k=(location.hash||'').slice(1),p=permitidas();return p.includes(k)?k:p[0]};
 const ICO={inicio:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',empresa:'<path d="M3 21V7l7-4v18M10 21h11V10l-7-3M14 12h3M14 16h3M6 9h1M6 13h1M6 17h1"/>',
@@ -548,7 +571,7 @@ const ICO={inicio:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',empresa:'<path
   mas:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
   amp:'<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',back:'<path d="m15 5-7 7 7 7"/>',warn:'<path d="M12 3 2 20h20zM12 10v4M12 17v.5"/>',x:'<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>',
   chk:'<path d="m5 12 4 4 10-10"/>',wa:'<path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/>'};
-const NOMBRES={inicio:'Gerente',empresa:'Empresa',acopios:'Acopios',bascula:'Báscula',laboratorio:'Laboratorio',patio:'Patio',pagos:'Pagos',maestros:'Fichas',usuarios:'Usuarios'};
+const NOMBRES={inicio:'Gerente',empresa:'Empresa',acopios:'Acopios',bascula:'Báscula',laboratorio:'Laboratorio',patio:'Patio',pagos:'Pagos',maestros:'Datos',usuarios:'Usuarios'};
 const svg=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICO[k]+'</svg>';
 function pintarMenu(k,p){
   const muchos=p.length>5;
@@ -592,7 +615,9 @@ async function entrarAcopio(id){
   if(YO.rol==='superadmin'||esEmpresa()){try{localStorage.setItem('acopio_sel_'+YO.id,id||'')}catch(e){}}
   if(!AC){render();return}
   cargando('Cargando '+AC.nombre+'…');bState={modo:'entrada',placa:'',mina:null,tipo:null,salidaId:null};labSel=null;LIQS=[];
-  await Promise.all([cargarMaestros(),cargarViajes()]);suscribir();render();
+  await Promise.all([cargarMaestros(),cargarViajes()]);suscribir();
+  try{const kd='datos_'+YO.id+'_'+AC.id;if(faltanDatos()&&permitidas().includes('maestros')&&!sessionStorage.getItem(kd)){sessionStorage.setItem(kd,'1');location.hash='#maestros'}}catch(e){}
+  render();
 }
 async function iniciarSesion(){
   const{data:{session}}=await sb.auth.getSession();
@@ -791,6 +816,7 @@ document.addEventListener('change',async e=>{
     else if(t.id==='selSal'){bState.salidaId=t.value||null;const v=DB.viajes.find(x=>x.id===t.value);if(v&&V(v.placa))BasculaSimulada.subir(Math.round((V(v.placa).tara+(rnd()*2-1)*80)/10)*10);vBascula()}
     else if(t.id==='selLab'){labSel=t.value||null;vLab()}
     else if(d.rv){await q(sb.from('proveedores').update({rucom_vence:t.value}).eq('id',d.rv));P(d.rv).rucomVence=t.value;toast('Fecha actualizada');vMaestros()}
+    else if(d.pcap){const v=Number(t.value);if(!(v>0)){toast('La capacidad debe ser mayor que cero');return}await q(sb.from('pilas').update({capacidad_t:v}).eq('id',d.pcap));await cargarMaestros();toast('Capacidad guardada')}
     else if(d.tv){await q(sb.from('minas').update({titulo_vence:t.value}).eq('id',d.tv));M(d.tv).tituloVence=t.value;toast('Fecha actualizada');vMaestros()}
     else if(d.tp){await q(sb.from('especificaciones').update({[d.k]:Number(t.value)}).eq('acopio_id',ACID()).eq('tipo_id',d.tp));await cargarMaestros();toast('Guardado')}
     else if(d.urol){const u=USUARIOS.find(x=>x.id===d.urol);await q(sb.from('perfiles').update({rol:t.value}).eq('id',u.id));u.rol=t.value;toast(u.nombre+': '+nombreRol(t.value))}
@@ -808,6 +834,7 @@ document.addEventListener('submit',async e=>{
     if(f.id==='fU'){const rol=String(x.get('rol')),emp=rol in ROLES_EMP;try{await crearUsuario({acopioId:emp?null:ACID(),empresaId:emp?AC.empresa_id:null,nombre:String(x.get('nombre')).trim(),email:String(x.get('email')).trim().toLowerCase(),clave:String(x.get('clave')),rol});toast('Usuario creado');ocupado=false;vUsuarios()}catch(err){toast(err.message)}return}
     if(f.id==='fA'){try{await crearAcopio(x)}catch(err){}ocupado=false;await vAcopios();return}
     if(f.id==='fReglas'){const v={};for(const[k,val]of x.entries())v[k]=Number(val);await q(sb.from('configuracion').upsert({acopio_id:ACID(),clave:'reglas_calidad',valor:v}));DB.reglas=v;toast('Reglas guardadas');return}
+    if(f.id==='fPila'){await q(sb.from('pilas').insert({acopio_id:ACID(),nombre:String(x.get('nombre')).trim(),tipo_id:x.get('tipo'),capacidad_t:Number(x.get('cap'))}));await cargarMaestros();toast('Pila agregada');vMaestros()}
     if(f.id==='fP'){await q(sb.from('proveedores').insert({acopio_id:ACID(),nombre:x.get('nombre'),nit:x.get('nit'),rucom:x.get('rucom'),rucom_vence:x.get('vence')}));await cargarMaestros();toast('Proveedor agregado');vMaestros()}
     if(f.id==='fM'){const tipos=x.getAll('tipos');let def=String(x.get('def'));if(!tipos.includes(def))tipos.push(def);
       await q(sb.from('minas').insert({acopio_id:ACID(),proveedor_id:x.get('prov'),nombre:x.get('nombre'),titulo:x.get('titulo'),municipio:x.get('municipio'),titulo_vence:x.get('vence'),tipos,tipo_defecto:def}));await cargarMaestros();toast('Mina agregada');vMaestros()}

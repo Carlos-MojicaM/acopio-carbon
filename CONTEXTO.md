@@ -20,9 +20,10 @@ Optimizar créditos: no usar Cowork sin su autorización.
 - **Proyecto en claude.ai:** "Automatizacion Minas" (plan original en `claude/Plan_Automatizacion_Recepcion_Carbon.md`).
 
 ## Arquitectura de datos (Supabase / PostgreSQL)
-Versión actual del esquema: **v2.4**. Scripts en `supabase/`:
+Versión actual del esquema: **v2.5** (Carlos corrió `datos_por_rol_v2_5.sql` el 06-12-2026). Scripts en `supabase/`:
 - `esquema.sql`: instala todo desde cero (BORRA datos). Conserva superadmins.
 - `actualizar_a_v2_4.sql`: actualiza una base existente sin borrar (código automático + empresas + marca + precios congelados/liquidaciones). Repetible.
+- `datos_por_rol_v2_5.sql`: permisos de edición por rol (proveedores/minas: admin, gerente, contabilidad; vehículos: + báscula; límites de calidad y reglas: + laboratorio; pilas: + patio; precio y meta: admin y gerente; trigger `proteger_precio`). Repetible.
 - `datos_demo.sql` / `borrar_demo.sql`: empresa demo NIT 999999999 con 2 acopios y 30 días de viajes.
 
 Modelo:
@@ -39,6 +40,7 @@ Gerente (reporte completo, conciliación por etapas, fichas ampliables a pantall
 Empresa (consolidado de acopios), Báscula (indicador con **báscula simulada** detrás de un adaptador `Bascula`/`BasculaSimulada`), Laboratorio, Patio, Pagos (por liquidar / liquidaciones / pagadas), Fichas (marca, proveedores, minas, vehículos, precios, reglas de castigo, meta, datos de prueba), Usuarios, Acopios (superadmin).
 Navegación: barra inferior en celular (4 accesos + "Más"), menú superior en escritorio. Tiempo real con canal Supabase filtrado por acopio.
 Diseño actual (rediseño Hallmark del 06-12-2026, commit a3f8cdb): fuente Archivo variable (la versión angosta sale de `font-stretch`), acento coque #e8572a, todos los colores como tokens en `:root` y temas por CSS `data-theme` (clara | gris | oscura; en la base de datos sigue la columna `tema`). Gerente: bloque de toneladas con anillo de meta, **recorrido de los viajes** (conciliación por etapas, cada etapa abre su lista), 4 cifras tocables, alertas, mezcla con pestañas Tipo/Origen/Proveedor, llegadas por hora, inventario, calidad y últimos viajes. Fichas ampliadas con totales y filtros (Sin salida, Sin análisis, Sin pila, Rechazados, Completos). Báscula con indicador grande y botón de captura fijo abajo en el celular.
+Pantalla **Datos** por rol (06-12-2026): la antigua "Fichas" (hash `#maestros`) es ahora "Datos" y la ven todos los roles del acopio; cada uno ve solo sus secciones (mapa `DATOS` y `ed()` en app.js, igual que v2.5), con lista "Lo que te falta llenar" (`pendientes()`); al entrar, si faltan datos, va primero a Datos una vez por sesión. Colores fijos por tipo: BV negro, MV gris, AV naranja, TE gris claro (`cTipo`, tokens `--tbv/--tmv/--tav/--tte`).
 Segunda ronda (commit d0a3e08, 06-12-2026): animaciones de entrada (clases `.anim`, `.gx`, `.gy`, `.cnt` con cifras que suben; motor `entrada()` con MutationObserver sobre `#view`, solo al cambiar de vista o período; respeta reducir movimiento), gráfico de toneladas por día con meta (`barrasDia`), mezcla en dona (`dona`), Laboratorio con cola tocable (`data-lab`) y aviso de especificación (`revisarLab`), Patio con anillos por pila, Pagos con gráfico por proveedor, Fichas con tarjetas de resumen (`data-fx`), Usuarios en tarjetas, Empresa y Acopios con gráficos y tarjetas.
 
 ## Cómo se prueba (no hay acceso a Supabase desde el sandbox)

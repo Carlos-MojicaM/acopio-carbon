@@ -44,7 +44,7 @@
   --hero:#060708;--heroink:#ffffff;--heromut:#9aa0a8;
   --emberink:#ff8a5c;--emberbg:#e8572a26;--strong:#e9e7e2;--strongink:#14171a;
   --onbad:#14171a;--ok:#3ccf7e;--okbg:#3ccf7e1f;--warn:#f0b429;--warnbg:#f0b4291f;--warnbar:#f0b429;--bad:#ff6b63;--badbg:#ff6b631f;
-  --shadow:#00000066;--tbv:#000000;--tmv:#8a919b;--tte:#c9cdd3;--c2:#e9e7e2;--c3:#9aa0a8;--c4:#3a4047;--c5:#7a3a22}
+  --shadow:#00000066;--tbv:#050505;--tmv:#8a919b;--tte:#c9cdd3;--c2:#e9e7e2;--c3:#9aa0a8;--c4:#3a4047;--c5:#7a3a22}
 
 *,*::before,*::after{box-sizing:border-box;min-width:0}
 html,body{overflow-x:clip}
@@ -428,6 +428,13 @@ details.card>:not(summary){margin-inline:16px}details.card>:last-child{margin-bo
 .fx.w svg,.fx.w b{color:var(--warn)}
 details.card>summary svg{width:22px;height:22px;color:var(--emberink);flex:none}
 
+/* Datos por rol */
+.chk .meter{margin:12px 0 10px}
+.pasos{display:grid;gap:6px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
+.paso{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:var(--r-m);background:var(--warnbg);color:var(--ink);text-decoration:none;font-size:15px;transition:background-color var(--dur-micro) var(--ease)}
+.paso svg{width:20px;height:20px;flex:none;color:var(--warn);margin-top:1px}
+.paso.ok{background:var(--sf2);color:var(--mut)}.paso.ok svg{color:var(--ok)}
+.paso:hover{background:var(--emberbg)}
 /* Usuarios */
 .pers{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))}
 .per{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px 12px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:var(--r-m);background:var(--sf)}

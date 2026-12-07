@@ -559,9 +559,9 @@ const esEmpresa=()=>YO&&(YO.rol==='admin_empresa'||YO.rol==='gerente_empresa');
 // Rol con el que se actúa dentro del acopio abierto (igual que en la base de datos)
 const rolAc=()=>!YO?null:YO.rol==='superadmin'?'admin':YO.rol==='admin_empresa'?'admin':YO.rol==='gerente_empresa'?'gerente':YO.rol;
 const vistas={empresa:vEmpresa,inicio:vInicio,bascula:vBascula,laboratorio:vLab,patio:vPatio,pagos:vPagos,maestros:vMaestros,usuarios:vUsuarios,acopios:vAcopios};
-const PERMISOS={superadmin:['inicio','empresa','acopios','pagos','bascula','laboratorio','patio','maestros','usuarios'],
-  admin_empresa:['empresa','inicio','pagos','maestros','bascula','laboratorio','patio','usuarios'],gerente_empresa:['empresa','inicio','pagos','maestros','usuarios'],
-  admin:['inicio','bascula','laboratorio','patio','pagos','maestros','usuarios'],gerente:['inicio','pagos','maestros'],bascula:['bascula','maestros'],laboratorio:['laboratorio','maestros'],patio:['patio','maestros'],contabilidad:['pagos','inicio','maestros']};
+const PERMISOS={superadmin:['inicio','maestros','empresa','acopios','pagos','bascula','laboratorio','patio','usuarios'],
+  admin_empresa:['empresa','maestros','inicio','pagos','bascula','laboratorio','patio','usuarios'],gerente_empresa:['empresa','maestros','inicio','pagos','usuarios'],
+  admin:['inicio','maestros','bascula','laboratorio','patio','pagos','usuarios'],gerente:['inicio','maestros','pagos'],bascula:['bascula','maestros'],laboratorio:['laboratorio','maestros'],patio:['patio','maestros'],contabilidad:['pagos','maestros','inicio']};
 const permitidas=()=>{if(!YO)return[];const p=PERMISOS[YO.rol]||[];return AC?p:p.filter(k=>k==='acopios')};
 const vistaActual=()=>{const k=(location.hash||'').slice(1),p=permitidas();return p.includes(k)?k:p[0]};
 const ICO={inicio:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',empresa:'<path d="M3 21V7l7-4v18M10 21h11V10l-7-3M14 12h3M14 16h3M6 9h1M6 13h1M6 17h1"/>',
@@ -829,7 +829,7 @@ document.addEventListener('submit',async e=>{
   if(f.id==='fL')return guardarLab(e);
   const x=new FormData(f),btn=f.querySelector('button.pri,button.dark');if(btn)btn.disabled=true;ocupado=true;
   try{
-    if(f.id==='fLogin'){const{error}=await sb.auth.signInWithPassword({email:String(x.get('email')).trim(),password:String(x.get('pass'))});if(error){toast(error.message==='Invalid login credentials'?'Correo o contraseña incorrectos':error.message);return}ocupado=false;await iniciarSesion();return}
+    if(f.id==='fLogin'){try{Object.keys(sessionStorage).filter(k=>k.startsWith('datos_')).forEach(k=>sessionStorage.removeItem(k))}catch(e){}const{error}=await sb.auth.signInWithPassword({email:String(x.get('email')).trim(),password:String(x.get('pass'))});if(error){toast(error.message==='Invalid login credentials'?'Correo o contraseña incorrectos':error.message);return}ocupado=false;await iniciarSesion();return}
     if(f.id==='fPass'){if(x.get('p1')!==x.get('p2')){toast('Las contraseñas no coinciden');return}const{error}=await sb.auth.updateUser({password:String(x.get('p1'))});if(error){toast('Error: '+error.message);return}cerrar();toast('Contraseña actualizada');return}
     if(f.id==='fU'){const rol=String(x.get('rol')),emp=rol in ROLES_EMP;try{await crearUsuario({acopioId:emp?null:ACID(),empresaId:emp?AC.empresa_id:null,nombre:String(x.get('nombre')).trim(),email:String(x.get('email')).trim().toLowerCase(),clave:String(x.get('clave')),rol});toast('Usuario creado');ocupado=false;vUsuarios()}catch(err){toast(err.message)}return}
     if(f.id==='fA'){try{await crearAcopio(x)}catch(err){}ocupado=false;await vAcopios();return}

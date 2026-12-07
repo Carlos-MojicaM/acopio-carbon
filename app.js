@@ -73,7 +73,7 @@ function labSimulado(tipoId){
   if(rnd()<.05)l.cen=+(l.cen+6).toFixed(1);return l;
 }
 const neto=v=>v.ps!=null?v.pe-v.ps:0;
-function estado(v){if(v.lab&&v.lab.sem==='R')return['Rechazado','c-bad'];if(v.ps==null)return['Falta pesaje de salida','c-warn'];if(!v.lab)return['Falta laboratorio','c-warn'];if(!v.pila)return['Falta asignar pila','c-warn'];return['Completo','c-ok']}
+function estado(v){if(v.lab&&v.lab.sem==='R')return['Rechazado','c-bad'];if(!v.pila)return['Falta descargar en pila','c-warn'];if(!v.lab)return['Falta laboratorio','c-warn'];if(v.ps==null)return['Falta pesaje de salida','c-warn'];return['Completo','c-ok']}
 const semChip=l=>!l?'<span class="chip c-n">Pendiente</span>':l.sem==='V'?'<span class="chip c-ok">Cumple</span>':l.sem==='A'?'<span class="chip c-warn">Castigo '+f1(l.castigo)+' %</span>':'<span class="chip c-bad">Rechazo</span>';
 function bloqueo(prov,mina){const r=[],p=P(prov),m=M(mina);if(diasHasta(p.rucomVence)<0)r.push('RUCOM de '+p.nombre+' vencido desde '+p.rucomVence);if(diasHasta(m.tituloVence)<0)r.push('Título '+m.titulo+' vencido desde '+m.tituloVence);return r}
 function valor(v){if(!v.lab||v.ps==null)return{bruto:0,desc:0,neto:0};const b=neto(v)/1000*(v.lab.precio!=null?v.lab.precio:T(v.lab.tipoReal).precio),d=b*Math.min(100,v.lab.castigo)/100;return{bruto:b,desc:d,neto:b-d}}
@@ -113,9 +113,9 @@ function datosGerente(){
   const pag=new Set(LIQG.filter(l=>l.estado==='pagada').map(l=>l.id));
   const etapas=[
     {k:'entrada',n:'Entraron a báscula',vs:vs,falta:[]},
-    {k:'salida',n:'Con pesaje de salida',vs:done,falta:vs.filter(v=>v.ps==null),fl:'sin pesaje de salida'},
-    {k:'lab',n:'Con análisis de laboratorio',vs:vs.filter(v=>v.lab),falta:vs.filter(v=>!v.lab),fl:'sin análisis'},
     {k:'pila',n:'Descargados en pila',vs:vs.filter(v=>v.pila),falta:vs.filter(v=>!v.pila),fl:'sin pila'},
+    {k:'lab',n:'Con análisis de laboratorio',vs:vs.filter(v=>v.lab),falta:vs.filter(v=>!v.lab),fl:'sin análisis'},
+    {k:'salida',n:'Con pesaje de salida',vs:done,falta:vs.filter(v=>v.ps==null),fl:'sin pesaje de salida'},
     {k:'liq',n:'Liquidados',vs:vs.filter(v=>v.liq),falta:done.filter(v=>v.lab&&!v.liq),fl:'por liquidar'},
     {k:'pag',n:'Pagados',vs:vs.filter(v=>v.liq&&pag.has(v.liq)),falta:vs.filter(v=>v.liq&&!pag.has(v.liq)),fl:'liquidados sin pagar'}];
   return{t,vs,done,etapas};
@@ -187,7 +187,7 @@ async function vInicio(){
 }
 function hoja(titulo,html){modal(`<div class="hoja-h"><button data-close class="volver" aria-label="Volver">${svg('back')}Volver</button><h2>${esc(titulo)}</h2></div><div class="hoja-c">${html}</div>`,true)}
 let LV=null;
-const FILTROS=[['todos','Todos',v=>true],['salida','Sin salida',v=>v.ps==null],['lab','Sin análisis',v=>!v.lab],['pila','Sin pila',v=>!v.pila],['rech','Rechazados',v=>v.lab&&v.lab.sem==='R'],['ok','Completos',v=>estado(v)[1]==='c-ok']];
+const FILTROS=[['todos','Todos',v=>true],['pila','Sin pila',v=>!v.pila],['lab','Sin análisis',v=>!v.lab],['salida','Sin salida',v=>v.ps==null],['rech','Rechazados',v=>v.lab&&v.lab.sem==='R'],['ok','Completos',v=>estado(v)[1]==='c-ok']];
 function listaViajes(titulo,vs,nota=''){LV={titulo,vs,nota,f:'todos'};pintarLista()}
 function pintarLista(){
   const{titulo,vs,nota,f}=LV,tot=sumT(vs.filter(v=>v.ps!=null));

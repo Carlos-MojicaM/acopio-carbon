@@ -530,6 +530,45 @@ async function seedFichas(){
     await cargarMaestros();toast('Fichas de prueba cargadas');
   }catch(e){}finally{ocupado=false;render()}
 }
+/* ============ Empresa demo al día: se rellena sola cada vez que se abre la App ============ */
+const esDemo=()=>!!(AC&&AC.empresas&&String(AC.empresas.nit||'').replace(/\D/g,'')==='999999999');
+const horaDec=()=>{const a=new Date();return a.getHours()+a.getMinutes()/60};
+function filaSimulada(v,fecha,h,etapas){const m=M(v.mina),decl=rnd()<.8&&m.def?m.def:pick(m.tipos),real=rnd()<.9?decl:pick(['BV','MV','AV','TE']);
+  const carga=v.clase==='Tractomula'?30000+rnd()*4200:16200+rnd()*3200,pe=Math.round((v.tara+carga)/10)*10,ps=Math.round((v.tara+(rnd()*2-1)*90)/10)*10;
+  const [y,mo,dd]=fecha.split('-').map(Number),d=new Date(y,mo-1,dd,Math.floor(h),Math.floor((h%1)*60),0,0),lab=labSimulado(real),ev=evaluar(lab);
+  return{fila:{acopio_id:ACID(),placa:v.placa,proveedor_id:v.prov,mina_id:m.id,tipo_declarado:decl,peso_entrada_kg:pe,peso_salida_kg:etapas.salida?ps:null,hora_entrada:d.toISOString(),hora_salida:etapas.salida?new Date(d.getTime()+45*60000).toISOString():null,
+    fecha,pila_id:etapas.pila?((DB.pilas.find(p=>p.tipo===(ev.sem==='R'?'TE':ev.tipoReal))||DB.pilas[0]||{}).id||null):null,certificado_origen:'CO-'+Math.floor(100000+rnd()*899999),origen_pesaje:'simulado'},lab:etapas.lab?lab:null}}
+async function insertarSimulados(items){if(!items.length)return 0;let n=0;
+  for(let i=0;i<items.length;i+=150){const lote=items.slice(i,i+150),ins=await q(sb.from('viajes').insert(lote.map(x=>x.fila)).select('id'));n+=ins.length;
+    const L=ins.map((r,j)=>{const l=lote[j].lab;return l&&{viaje_id:r.id,humedad:l.hum,cenizas:l.cen,volatiles:l.mv,azufre:l.az,poder_calorifico:l.pc,fsi:l.fsi}}).filter(Boolean);
+    if(L.length)await q(sb.from('analisis_lab').insert(L))}
+  return n}
+async function demoAlDia(){
+  if(!esDemo()||rolAc()!=='admin'||ocupado)return;
+  const ok=DB.vehiculos.filter(v=>{const m=M(v.mina);return!bloqueo(v.prov,v.mina).length&&m.tipos&&m.tipos.length});if(!ok.length||!DB.pilas.length)return;
+  ocupado=true;let nuevos=0,completados=0;
+  try{
+    const t=hoy(),items=[];
+    // 1. Días pasados sin viajes (últimos 30): jornada completa de 6 a 18 h
+    for(let k=29;k>=1;k--){const f=addDays(t,-k);if(DB.viajes.some(v=>v.fecha===f))continue;
+      const n=14+Math.floor(rnd()*12);Array.from({length:n},()=>6+rnd()*12).sort((a,b)=>a-b).forEach(h=>items.push(filaSimulada(pick(ok),f,h,{salida:true,lab:true,pila:true})))}
+    // 2. Hoy: los viajes que ya deberían haber llegado a esta hora
+    const ahora=horaDec(),avance=Math.min(1,Math.max(0,(ahora-6)/12)),meta=16+(+t.slice(8)%3)*4,
+      deHoy=DB.viajes.filter(v=>v.fecha===t),esperados=Math.round(meta*avance),faltan=Math.max(0,esperados-deHoy.length);
+    if(faltan){const desde=Math.max(6,...deHoy.map(v=>{const[a,b]=v.hora.split(':').map(Number);return a+b/60})),hasta=Math.max(desde+.1,Math.min(ahora,18));
+      Array.from({length:faltan},()=>desde+rnd()*(hasta-desde)).sort((a,b)=>a-b).forEach((h,i)=>{const resta=faltan-i,edad=ahora-h;
+        items.push(filaSimulada(pick(ok),t,h,{pila:edad>.5&&resta>3,lab:edad>1&&resta>4,salida:edad>.75&&resta>2}))})}
+    nuevos=await insertarSimulados(items);
+    // 3. Completar los viajes de hoy que ya llevan rato en el acopio
+    for(const v of deHoy){const[a,b]=v.hora.split(':').map(Number),edad=ahora-(a+b/60),ve=V(v.placa)||{tara:12000};
+      const up={};if(!v.pila&&edad>.6)up.pila_id=(DB.pilas.find(p=>p.tipo===(v.lab?(v.lab.sem==='R'?'TE':v.lab.tipoReal):v.tipoDecl))||DB.pilas[0]).id;
+      if(v.ps==null&&edad>1.2){up.peso_salida_kg=Math.round((ve.tara+(rnd()*2-1)*90)/10)*10;up.hora_salida=new Date().toISOString()}
+      if(Object.keys(up).length){await q(sb.from('viajes').update(up).eq('id',v.id));completados++}
+      if(!v.lab&&edad>1.5){const l=labSimulado(v.tipoDecl);await q(sb.from('analisis_lab').insert({viaje_id:v.id,humedad:l.hum,cenizas:l.cen,volatiles:l.mv,azufre:l.az,poder_calorifico:l.pc,fsi:l.fsi}));completados++}}
+    if(nuevos||completados){await cargarViajes();toast('Demo al día: '+nuevos+' viajes nuevos'+(completados?', '+completados+' etapas completadas':''))}
+  }catch(e){}finally{ocupado=false}
+  if(nuevos||completados)render();
+}
 async function simularDia(n){
   const ok=DB.vehiculos.filter(v=>{const m=M(v.mina);return!bloqueo(v.prov,v.mina).length&&m.tipos.length});
   if(!ok.length){toast('No hay vehículos con documentos vigentes');return}
@@ -618,6 +657,7 @@ async function entrarAcopio(id){
   if(!AC){render();return}
   cargando('Cargando '+AC.nombre+'…');bState={modo:'entrada',placa:'',mina:null,tipo:null,salidaId:null};labSel=null;LIQS=[];
   await Promise.all([cargarMaestros(),cargarViajes()]);suscribir();
+  await demoAlDia();
   try{const kd='datos_'+YO.id+'_'+AC.id;if(faltanDatos()&&permitidas().includes('maestros')&&!sessionStorage.getItem(kd)){sessionStorage.setItem(kd,'1');location.hash='#maestros'}}catch(e){}
   render();
 }

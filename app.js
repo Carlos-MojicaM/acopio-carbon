@@ -124,7 +124,9 @@ let mezcla='tipo';
 const cnt=(x,f,txt)=>`<span class="cnt" data-to="${+x||0}" data-f="${f}">${txt}</span>`;
 function dona(ent,tot,centro,sub,cls){const C=2*Math.PI*42;let acc=0;return`<div class="dn"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="42" class="dtr"/>${ent.map((x,i)=>{const l=x[1]/tot*C,o=`<circle cx="50" cy="50" r="42" class="ds ${cls?cls[i]:'s'+(i+1)}" stroke-dasharray="${Math.max(0,l-1.2).toFixed(2)} ${C.toFixed(2)}" stroke-dashoffset="${(-acc).toFixed(2)}"/>`;acc+=l;return o}).join('')}</svg><span><b>${centro}</b>${sub}</span></div>`}
 function barrasDia(dias,meta){const mx=Math.max(meta*1.15,...dias.map(d=>d.t),1),t=hoy(),n=dias.length,lb=(d,i)=>n>16&&i%5&&i!==n-1?'':+d.f.slice(8);
-  return`<div class="tend" role="img" aria-label="Toneladas por día frente a la meta"><div class="plot"><div class="tl" style="bottom:${(meta/mx*100).toFixed(1)}%"><span>Meta ${meta.toLocaleString('es-CO')} t</span></div>${dias.map(d=>`<div class="${d.f===t?'now':''} ${d.t>=meta?'ok':''}" title="${esc(d.f)}: ${d.t.toLocaleString('es-CO',{maximumFractionDigits:1})} t"><s class="gy" style="height:${(d.t/mx*100).toFixed(1)}%"></s></div>`).join('')}</div><div class="lbls">${dias.map((d,i)=>`<em class="${d.f===t?'now':''}">${lb(d,i)}</em>`).join('')}</div></div>`}
+  const orden=['BV','MV','AV','TE'],usados=orden.filter(k=>dias.some(d=>d.pt&&d.pt[k]>0)),f1t=x=>x.toLocaleString('es-CO',{maximumFractionDigits:1})+' t';
+  return`<div class="tend" role="img" aria-label="Toneladas por día y por tipo de carbón frente a la meta"><div class="plot"><div class="tl" style="bottom:${(meta/mx*100).toFixed(1)}%"><span>Meta ${meta.toLocaleString('es-CO')} t</span></div>${dias.map(d=>`<div class="${d.f===t?'now':''}" title="${esc(d.f)}: ${f1t(d.t)}${usados.filter(k=>d.pt[k]).map(k=>', '+esc(T(k).nombre||k)+' '+f1t(d.pt[k])).join('')}"><span class="pila2 gy" style="height:${(d.t/mx*100).toFixed(1)}%">${orden.filter(k=>d.pt[k]>0).map(k=>`<s class="${cTipo(k)}" style="flex-grow:${d.pt[k].toFixed(2)}"></s>`).join('')}</span></div>`).join('')}</div><div class="lbls">${dias.map((d,i)=>`<em class="${d.f===t?'now':''}">${lb(d,i)}</em>`).join('')}</div>
+  ${usados.length?`<div class="leg2">${usados.map(k=>`<span><i class="sw ${cTipo(k)}"></i>${esc(T(k).nombre||k)}</span>`).join('')}</div>`:''}</div>`}
 
 const COLS=['k1','k2','k3','k4','k5'];
 const TIPO_C={BV:'tbv',MV:'tmv',AV:'tav',TE:'tte'};
@@ -148,7 +150,7 @@ async function vInicio(){
   const hrs=Array(13).fill(0);if(esHoy)done.forEach(v=>{const h=+v.hora.slice(0,2);if(h>=6&&h<=18)hrs[h-6]+=neto(v)});const hmx=Math.max(...hrs,1),hAhora=new Date().getHours();
   const stock=DB.pilas.map(p=>({p,t:sumT(DB.viajes.filter(v=>v.pila===p.id&&v.ps!=null))}));
   const al=alertas(vs),N=vs.length||1;
-  const nd=esHoy?14:+rango,serie=[...Array(nd)].map((_,i)=>{const f=addDays(t,i-nd+1);return{f,t:sumT(DB.viajes.filter(v=>v.fecha===f&&v.ps!=null))/1000}}),cumple=serie.filter(d=>d.t>=DB.meta).length,prom=serie.reduce((a,d)=>a+d.t,0)/nd;
+  const nd=esHoy?14:+rango,serie=[...Array(nd)].map((_,i)=>{const f=addDays(t,i-nd+1);const dv=DB.viajes.filter(v=>v.fecha===f&&v.ps!=null),pt={};dv.forEach(v=>{const k=tipoDe(v);pt[k]=(pt[k]||0)+neto(v)/1000});return{f,t:sumT(dv)/1000,pt}}),cumple=serie.filter(d=>d.t>=DB.meta).length,prom=serie.reduce((a,d)=>a+d.t,0)/nd;
   const fecha=new Date().toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'});
   // Mezcla: tipo, origen o proveedor
   const fuente=mezcla==='tipo'?porTipo:mezcla==='origen'?porOrigen:porProv,ampMz=mezcla==='tipo'?'tipo':mezcla==='origen'?'origen':'proveedores';

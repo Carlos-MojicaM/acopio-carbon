@@ -370,8 +370,10 @@ details.card>:not(summary){margin-inline:16px}details.card>:last-child{margin-bo
 .tend .plot{position:relative;display:flex;align-items:flex-end;gap:3px;height:190px;border-bottom:1px solid var(--line)}
 @media(min-width:900px){.tend .plot{height:230px;gap:5px}}
 .plot>div:not(.tl){flex:1;height:100%;display:flex;align-items:flex-end;justify-content:center;min-width:0}
-.plot s{display:block;width:100%;max-width:34px;background:var(--c4);border-radius:5px 5px 0 0;min-height:3px}
-.plot .ok s{background:var(--c2)}.plot .now s{background:var(--ember)}
+.plot .pila2{display:flex;flex-direction:column-reverse;width:100%;max-width:34px;border-radius:5px 5px 0 0;overflow:hidden;gap:1px}
+.plot .pila2 s{display:block;flex-basis:0;min-height:2px}
+.plot .now .pila2{box-shadow:0 0 0 2px var(--ember)}
+.leg2{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:14px;color:var(--mut)}
 .lbls{display:flex;gap:3px;margin-top:6px}@media(min-width:900px){.lbls{gap:5px}}
 .lbls em{flex:1;font-style:normal;text-align:center;font-size:12px;color:var(--mut);min-width:0}.lbls em.now{color:var(--emberink);font-weight:700}
 .tl{position:absolute;left:0;right:0;border-top:2px dashed var(--ember);pointer-events:none;z-index:1}
@@ -459,7 +461,7 @@ details.card>summary svg{width:22px;height:22px;color:var(--emberink);flex:none}
  .entra .gy{animation:crecey .9s var(--ease) both;animation-delay:calc(var(--i,0) * 60ms + 200ms)}
  .entra .arc .va,.entra .dn .ds{animation:arco 1.2s var(--ease) both;animation-delay:calc(var(--i,0) * 60ms + 150ms)}
  .entra .tl{animation:aparece .6s var(--ease) both .9s}
- .hrs div.now s,.plot .now s{animation:late 2.4s ease-in-out infinite}
+ .hrs div.now s{animation:late 2.4s ease-in-out infinite}
 }
 @keyframes aparece{from{opacity:0;transform:translateY(14px)}}
 @keyframes crecex{from{transform:scaleX(0)}}

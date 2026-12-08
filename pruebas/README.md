@@ -1,0 +1,21 @@
+# Pruebas de la App de acopio
+
+Herramientas para probar la App sin tocar la base de datos real. No contienen claves ni datos reales.
+
+## Preparar (sesión nueva)
+```bash
+git clone https://github.com/Carlos-MojicaM/acopio-carbon /home/claude/acopio-carbon
+mkdir -p /home/claude/tools /home/claude/shots /home/claude/galeria
+cp -r /home/claude/acopio-carbon/pruebas/* /home/claude/tools/
+cd /home/claude/tools && npm install          # playwright y qrcode-generator
+# Chromium: export CHROME=<ruta>; por defecto /opt/pw-browsers/chromium-*/chrome-linux64/chrome
+# (si no existe: npx playwright install chromium y usar esa ruta)
+```
+Los scripts esperan la App en `/home/claude/acopio-carbon` y escriben capturas en `/home/claude/shots`.
+
+## Qué hay
+- `mock-supabase.js`: copia en memoria de Supabase (empresa demo, 2 acopios, 30 días de viajes, hornos). Parámetros en la URL: `rol=` (superadmin, admin_empresa, gerente_empresa, admin, gerente, bascula, laboratorio, patio, contabilidad), `tema=`, `vacio=1`, `gap=N`, `hornos=0` (módulo apagado), `sin26=1` (base sin v2.6), `login=1`.
+- `test.mjs func`: flujo completo (viaje, salida, RUCOM, laboratorio, patio, liquidación, menús de los 9 roles). `test.mjs shots`: capturas.
+- `hornos_test.mjs`: salidas de pila, venta, cargue, deshorne, origen, anular, módulo apagado y encendido.
+- `galeria.mjs` + `informe.py` + `informe.tpl` + `acc.mjs`: capturas de todas las pantallas por rol y la página de informe.
+- `sql/`: base PostgreSQL local de prueba. `crear_bd_prueba.sh` crea la base `t26` con esquema, permisos v2.5, demo y v2.6 (necesita `sudo pg_ctlcluster 16 main start`). `permisos_v2_6.sql` prueba permisos por rol (cambiar el id del acopio en `t.ac`).

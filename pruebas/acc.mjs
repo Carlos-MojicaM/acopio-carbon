@@ -1,0 +1,11 @@
+import {chromium} from 'playwright';import fs from 'fs';
+const mock=fs.readFileSync('/home/claude/tools/mock-supabase.js','utf8');const O='/home/claude/informe-roles/img/';
+const b=await chromium.launch({executablePath:process.env.CHROME||'/opt/pw-browsers/chromium-1243/chrome-linux64/chrome'});const p=await b.newPage({viewport:{width:390,height:844},deviceScaleFactor:1.5,reducedMotion:'reduce'});
+await p.route(/supabase-js/,r=>r.fulfill({body:mock,contentType:'text/javascript'}));await p.route(/qrcode/,r=>r.fulfill({body:'',contentType:'text/javascript'}));
+await p.goto('file:///home/claude/acopio-carbon/index.html?rol=admin#patio');await p.waitForTimeout(3000);
+const s=async n=>p.screenshot({path:O+n+'.jpg',type:'jpeg',quality:70});
+await p.click('[data-tpila]');await p.waitForTimeout(700);await s('acc-origen-pila');await p.click('#mbox [data-close]');
+await p.click('[data-sal]');await p.waitForTimeout(300);await p.fill('#sT','40');await s('acc-salida');await p.click('#mbox [data-close]');
+await p.evaluate(()=>location.hash='#hornos');await p.waitForTimeout(1000);await p.click('[data-cargar]');await p.waitForTimeout(300);const ins=await p.$$('#fCargue .mx input');await ins[0].fill('60');if(ins[1])await ins[1].fill('45');await s('acc-cargue');await p.click('#mbox [data-close]');
+await p.click('[data-deshornar]');await p.waitForTimeout(700);await p.fill('#dQ','78');await p.fill('#dq_csr','61.5');await s('acc-deshorne');await p.click('#mbox [data-close]');
+await p.click('[data-tcar]');await p.waitForTimeout(700);await s('acc-origen-cargue');await b.close();console.log('ok');

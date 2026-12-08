@@ -60,8 +60,8 @@ let recargaT=null;
 function suscribir(){
   if(canal)sb.removeChannel(canal);
   const f={schema:'public',filter:'acopio_id=eq.'+ACID()};
-  const onCambio=()=>{clearTimeout(recargaT);recargaT=setTimeout(async()=>{await cargarViajes();const k=vistaActual();if(['inicio','patio','pagos'].includes(k))render();else if(k==='bascula'&&bState.modo==='salida'&&!bState.salidaId)vBascula()},700)};
-  canal=sb.channel('acopio-'+ACID()).on('postgres_changes',{event:'*',table:'viajes',...f},onCambio).on('postgres_changes',{event:'*',table:'analisis_lab',...f},onCambio).subscribe();
+  const onCambio=()=>{clearTimeout(recargaT);recargaT=setTimeout(async()=>{await Promise.all([cargarViajes(),cargarPatio()]);const k=vistaActual();if(['inicio','patio','hornos','pagos'].includes(k)&&!$('#modal').classList.contains('on'))render();else if(k==='bascula'&&bState.modo==='salida'&&!bState.salidaId)vBascula()},700)};
+  canal=sb.channel('acopio-'+ACID()).on('postgres_changes',{event:'*',table:'viajes',...f},onCambio).on('postgres_changes',{event:'*',table:'analisis_lab',...f},onCambio).on('postgres_changes',{event:'*',table:'salidas_pila',...f},onCambio).on('postgres_changes',{event:'*',table:'cargues_horno',...f},onCambio).subscribe();
 }
 
 /* ============ Reglas de calidad (copia de las del servidor, solo para sugerir; el servidor decide) ============ */
@@ -148,7 +148,7 @@ async function vInicio(){
   const cell=(x,lim,mayor)=>{const bad=mayor?x>lim:x<lim;return'<td class="num'+(bad?' x':'')+'">'+f1(x)+'</td>'};
   const qRows=DB.tipos.filter(tp=>qq[tp.id]).map(tp=>{const o=qq[tp.id],s=tp.spec,a=x=>o[x]/o.w;return'<tr><td><i class="sw '+cTipo(tp.id)+'"></i>'+esc(tp.id)+'</td><td class="num">'+fT(o.w)+'</td>'+cell(a('hum'),s.hum,1)+cell(a('cen'),s.cen,1)+'<td class="num">'+f1(a('mv'))+'</td>'+cell(a('az'),s.az,1)+(s.fsi?cell(a('fsi'),s.fsi,0):'<td class="num">'+f1(a('fsi'))+'</td>')+'</tr>'}).join('');
   const hrs=Array(13).fill(0);if(esHoy)done.forEach(v=>{const h=+v.hora.slice(0,2);if(h>=6&&h<=18)hrs[h-6]+=neto(v)});const hmx=Math.max(...hrs,1),hAhora=new Date().getHours();
-  const stock=DB.pilas.map(p=>({p,t:sumT(DB.viajes.filter(v=>v.pila===p.id&&v.ps!=null))}));
+  const stock=DB.pilas.map(p=>({p,t:Math.max(0,saldoPila(p.id))}));
   const al=alertas(vs),N=vs.length||1;
   const nd=esHoy?14:+rango,serie=[...Array(nd)].map((_,i)=>{const f=addDays(t,i-nd+1);const dv=DB.viajes.filter(v=>v.fecha===f&&v.ps!=null),pt={};dv.forEach(v=>{const k=tipoDe(v);pt[k]=(pt[k]||0)+neto(v)/1000});return{f,t:sumT(dv)/1000,pt}}),cumple=serie.filter(d=>d.t>=DB.meta).length,prom=serie.reduce((a,d)=>a+d.t,0)/nd;
   const fecha=new Date().toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'});
@@ -352,26 +352,6 @@ async function guardarLab(e){
   }catch(e){}finally{ocupado=false}
 }
 
-function vPatio(){
-  const pend=DB.viajes.filter(v=>!v.pila).slice().reverse();
-  const P2=DB.pilas.map(p=>{const vv=DB.viajes.filter(v=>v.pila===p.id&&v.ps!=null),t=vv.reduce((s,v)=>s+neto(v),0),cl=vv.filter(v=>v.lab),tl=cl.reduce((s,v)=>s+neto(v),0),w=k=>tl?cl.reduce((s,v)=>s+v.lab[k]*neto(v),0)/tl:0;return{p,t,w,n:vv.length}});
-  const tot=P2.reduce((a,x)=>a+x.t,0),cap=DB.pilas.reduce((a,p)=>a+(p.cap||0),0),C=2*Math.PI*42;
-  $('#view').innerHTML=`<div class="cab"><div><h1>Patio</h1><div class="mut">${pend.length} viaje${pend.length===1?'':'s'} sin pila asignada</div></div></div>
-  <div class="kp anim" style="margin-bottom:16px">
-   <div class="k"><div class="v">${cnt(tot,'t',fT(tot))}</div><div class="t">En patio</div></div>
-   <div class="k"><div class="v">${cnt(cap?tot/1000/cap*100:0,'pct',Math.round(cap?tot/1000/cap*100:0)+' %')}</div><div class="t">Ocupación de ${cap.toLocaleString('es-CO')} t</div></div>
-   <div class="k"><div class="v">${cnt(DB.pilas.length,'n',DB.pilas.length)}</div><div class="t">Pilas</div></div>
-   <div class="k ${pend.length?'w':''}"><div class="v">${cnt(pend.length,'n',pend.length)}</div><div class="t">Sin pila</div></div></div>
-  <div class="pilas">${P2.map(({p,t,w,n})=>{const r=p.cap?t/1000/p.cap:0,sp=T(p.tipo).spec||{};return`<div class="pila anim"><div class="pt"><div><h3>${esc(p.nombre)}</h3><div class="mut">${esc(T(p.tipo).nombre||p.tipo||'')}, ${n} viaje${n===1?'':'s'}</div></div>
-    <div class="arc pq"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="tr" cx="60" cy="60" r="50" fill="none" stroke-width="12"/>${r>0?`<circle class="va ${r>.9?'hi':cTipo(p.tipo)}" cx="60" cy="60" r="50" fill="none" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(Math.min(1,r)*2*Math.PI*50).toFixed(1)} ${(2*Math.PI*50).toFixed(1)}"/>`:''}</svg><span><b>${cnt(r*100,'pct',Math.round(r*100)+' %')}</b>lleno</span></div></div>
-    <div class="t">${cnt(t,'t',fT(t))} <span class="mut">de ${(p.cap||0).toLocaleString('es-CO')} t</span></div>
-    <div class="qbars">${[['Cenizas',w('cen'),sp.cen,1],['Volátiles',w('mv'),45,1],['Azufre',w('az'),sp.az,1],['FSI',w('fsi'),9,0]].map(([l,x,lim,mayor])=>`<div><span>${l}</span><span class="t2"><i class="gx ${lim&&l!=='Volátiles'&&(mayor?x>lim:x<lim&&l!=='FSI')?'hi':''}" style="width:${Math.min(100,lim?x/(lim*(l==='Volátiles'?1:1.4))*100:0).toFixed(1)}%"></i></span><b>${f1(x)}${l==='FSI'?'':' %'}</b></div>`).join('')}</div></div>`}).join('')}</div>
-  <div class="card anim" style="margin-top:16px"><h3>Viajes sin pila asignada (${pend.length})</h3>${pend.length?`<div class="asig">
-  ${pend.map(v=>{const tp=v.lab?(v.lab.sem==='R'?'TE':v.lab.tipoReal):v.tipoDecl,sug=(DB.pilas.find(p=>p.tipo===tp)||DB.pilas[0]||{}).id;
-   return`<div class="as"><span class="pla">${esc(v.placa)}</span><span class="d"><b>${esc(P(v.prov).nombre)}</b><span class="mut">${esc(v.hora)}, ${esc(v.id)}</span></span><span class="c2">${semChip(v.lab)}</span><select data-pila="${esc(v.id)}" aria-label="Pila para ${esc(v.placa)}">${DB.pilas.map(p=>`<option value="${p.id}" ${p.id===sug?'selected':''}>${esc(p.nombre)}</option>`).join('')}</select><button class="pri" data-asig="${esc(v.id)}">Descargar aquí</button></div>`}).join('')}</div>
-  <p class="demo">La pila sugerida sale del análisis de laboratorio; sin análisis, del tipo declarado.</p>`:'<p class="vacio">Todo asignado.</p>'}</div>`;
-}
-
 let pagoR='30',LIQS=[];
 const puedeLiquidar=()=>['admin','contabilidad'].includes(rolAc());
 async function vPagos(){
@@ -424,7 +404,7 @@ async function verLiquidacion(id){
 
 /* ============ Datos por rol: cada rol llena lo suyo (igual que los permisos de Supabase v2.5) ============ */
 const DATOS={proveedores:['admin','gerente','contabilidad'],minas:['admin','gerente','contabilidad'],vehiculos:['admin','gerente','bascula'],
-  precios:['admin','gerente'],calidad:['admin','gerente','laboratorio'],reglas:['admin','gerente','laboratorio'],pilas:['admin','gerente','patio'],meta:['admin','gerente'],pruebas:['admin','gerente']};
+  precios:['admin','gerente'],calidad:['admin','gerente','laboratorio'],reglas:['admin','gerente','laboratorio'],pilas:['admin','gerente','patio'],hornos:['admin','gerente','patio'],meta:['admin','gerente'],pruebas:['admin','gerente']};
 const ed=k=>(DATOS[k]||[]).includes(rolAc());
 function pendientes(){const r=[],tp=DB.tipos||[];
   if(ed('proveedores'))r.push(['fx-prov','Registrar al menos un proveedor con su RUCOM',DB.proveedores.length>0]);
@@ -434,6 +414,7 @@ function pendientes(){const r=[],tp=DB.tipos||[];
   if(ed('calidad'))r.push(['fx-esp','Fijar los límites de calidad de cada tipo',tp.length>0&&tp.every(t=>t.spec.hum>0&&t.spec.cen>0&&t.spec.az>0)]);
   if(ed('reglas'))r.push(['fx-reglas','Definir las reglas de castigo y rechazo',Object.keys(DB.reglas||{}).length>0]);
   if(ed('pilas'))r.push(['fx-pilas','Crear las pilas del patio con su capacidad',DB.pilas.length>0]);
+  if(hornosOn()&&ed('hornos'))r.push(['fx-hornos','Registrar los hornos con su capacidad',(DB.hornos||[]).length>0]);
   if(ed('meta'))r.push(['fx-meta','Fijar la meta diaria de toneladas',DB.meta>0]);
   return r}
 const faltanDatos=()=>pendientes().some(x=>!x[2]);
@@ -441,7 +422,7 @@ function vMaestros(){_vMaestros();pintarLogoPrev()}
 function _vMaestros(){
   const vence=d=>{const n=diasHasta(d);return n<0?'<span class="chip c-bad">Vencido</span>':n<=30?'<span class="chip c-warn">'+n+' días</span>':'<span class="chip c-ok">Vigente</span>'};
   const todo=['admin','gerente'].includes(rolAc()),pen=pendientes(),hechos=pen.filter(x=>x[2]).length,porVencer=DB.proveedores.filter(p=>diasHasta(p.rucomVence)<=30).length+DB.minas.filter(m=>diasHasta(m.tituloVence)<=30).length;
-  const tiles=[ed('proveedores')&&['fx-prov','Proveedores',DB.proveedores.length,'usuarios'],ed('minas')&&['fx-minas','Minas y títulos',DB.minas.length,'patio'],ed('vehiculos')&&['fx-veh','Vehículos',DB.vehiculos.length,'bascula'],ed('pilas')&&['fx-pilas','Pilas',DB.pilas.length,'patio'],(ed('calidad')||ed('precios'))&&['fx-esp','Tipos de carbón',DB.tipos.length,'laboratorio'],ed('proveedores')&&['fx-prov','Documentos por vencer',porVencer,'warn']].filter(Boolean);
+  const tiles=[ed('proveedores')&&['fx-prov','Proveedores',DB.proveedores.length,'usuarios'],ed('minas')&&['fx-minas','Minas y títulos',DB.minas.length,'patio'],ed('vehiculos')&&['fx-veh','Vehículos',DB.vehiculos.length,'bascula'],ed('pilas')&&['fx-pilas','Pilas',DB.pilas.length,'patio'],hornosOn()&&ed('hornos')&&['fx-hornos','Hornos',(DB.hornos||[]).length,'hornos'],(ed('calidad')||ed('precios'))&&['fx-esp','Tipos de carbón',DB.tipos.length,'laboratorio'],ed('proveedores')&&['fx-prov','Documentos por vencer',porVencer,'warn']].filter(Boolean);
   $('#view').innerHTML=`<div class="cab"><div><h1>${todo?'Datos del acopio':'Datos de '+esc(nombreRol(YO.rol).toLowerCase())}</h1><div class="mut">${todo?'Como '+esc(nombreRol(YO.rol).toLowerCase())+' ves y editas todos los datos del acopio.':'Solo ves y editas lo que le corresponde a tu rol; lo demás lo llenan sus responsables.'} Se llenan una vez y las demás pantallas los usan solos.</div></div></div>
   <div class="card anim chk"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${hechos===pen.length?'Tus datos están completos':'Lo que te falta llenar'}</h3><span class="chip ${hechos===pen.length?'c-ok':'c-warn'}">${hechos} de ${pen.length}</span></div>
    <div class="meter"><i class="gx" style="width:${pen.length?(hechos/pen.length*100).toFixed(0):100}%"></i></div>
@@ -469,9 +450,219 @@ function _vMaestros(){
   ${DB.pilas.map(p=>`<tr><td><b>${esc(p.nombre)}</b></td><td><i class="sw ${cTipo(p.tipo)}"></i>${esc(T(p.tipo).nombre||p.tipo||'')}</td><td><input type="number" min="1" step="any" data-pcap="${p.id}" value="${p.cap}" aria-label="Capacidad de ${esc(p.nombre)}" style="min-width:110px;text-align:right"></td></tr>`).join('')||'<tr><td colspan="3" class="mut">Sin pilas.</td></tr>'}</tbody></table></div>
   <form id="fPila" class="f2" style="margin-top:10px"><input name="nombre" placeholder="Nombre de la pila, p. ej. Pila MV-2" required><select name="tipo" aria-label="Tipo de carbón">${DB.tipos.map(t=>`<option value="${t.id}">${esc(t.nombre)}</option>`).join('')}</select><input name="cap" type="number" min="1" step="any" placeholder="Capacidad en toneladas" required><button class="dark">Agregar pila</button></form>
   <p class="demo">Patio usa estas pilas para descargar cada viaje; el tipo sirve para sugerir la pila.</p></details>`:''}
+  ${seccionHornos()}
   ${ed('meta')?`<details class="card" id="fx-meta"><summary>${svg('inicio')}Meta y pruebas</summary><div class="f2"><div><label for="inMeta">Meta diaria (toneladas)</label><input id="inMeta" type="number" value="${DB.meta}"></div></div>
   <div class="row" style="margin-top:12px">${DB.proveedores.length?'':'<button id="seed">Cargar fichas de prueba</button>'}<button id="simDia">Simular 20 viajes de hoy</button>${rolAc()==='admin'?'<button id="borrarDatos" style="color:var(--bad);border-color:var(--bad)">Borrar datos de este acopio</button>':''}</div>
   <p class="demo">Las fichas de prueba llevan "(prueba)" en el nombre. "Borrar datos" elimina viajes, análisis, proveedores, minas y vehículos de este acopio; conserva usuarios, pilas, precios y especificaciones.</p></details>`:''}`;
+}
+
+/* ============ Salidas de pila, trazabilidad y hornos (v2.6) ============ */
+// Datos del patio: saldo real de cada pila (vista del servidor), salidas y, si el módulo está activo, hornos y cargues.
+const hornosOn=()=>!!(AC&&AC.empresas&&AC.empresas.modulo_hornos);
+const HORNOS_ROLES=['superadmin','admin_empresa','gerente_empresa','admin','gerente','patio'];
+const puedeSalida=()=>['admin','gerente','patio'].includes(rolAc());
+const puedeAnular=()=>['admin','gerente'].includes(rolAc());
+const tsLocal=d=>{const x=new Date(d);return x.getFullYear()+'-'+pad(x.getMonth()+1)+'-'+pad(x.getDate())+'T'+pad(x.getHours())+':'+pad(x.getMinutes())};
+const fFH=d=>{const x=new Date(d);return pad(x.getDate())+'/'+pad(x.getMonth()+1)+' '+pad(x.getHours())+':'+pad(x.getMinutes())};
+const fHoras=h=>{const n=Math.max(0,h),hh=Math.floor(n),mm=Math.round((n-hh)*60);return hh+' h'+(mm?' '+pad(mm)+' min':'')};
+const H=id=>(DB.hornos||[]).find(h=>h.id===id)||{id,nombre:'(horno)',cap:0};
+const mapSalida=r=>({id:r.id,pila:r.pila_id,fecha:r.fecha,kg:+r.kg,destino:r.destino,cargue:r.cargue_id,cliente:r.cliente||'',remision:r.remision||'',placa:r.placa||''});
+const mapCargue=r=>({id:r.id,horno:r.horno_id,numero:r.numero||'',inicio:r.inicio,fin:r.fin,kg:+r.carbon_kg||0,hum:r.humedad_mezcla==null?null:+r.humedad_mezcla,coque:r.coque_kg==null?null:+r.coque_kg,
+  q:{cen:r.coque_cenizas,mv:r.coque_volatiles,az:r.coque_azufre,hum:r.coque_humedad,csr:r.coque_csr,cri:r.coque_cri},notas:r.notas||''});
+async function crudo(p){const{data,error}=await p;if(error)throw error;return data}
+async function cargarPatio(){
+  const a=ACID();DB.saldos=null;DB.salidas=[];DB.hornos=[];DB.cargues=[];
+  try{const s=await crudo(sb.from('pilas_saldo').select('*').eq('acopio_id',a));DB.saldos={};s.forEach(x=>DB.saldos[x.pila_id]={ent:+x.entradas_kg,sal:+x.salidas_kg})}catch(e){DB.saldos=null;return} // sin v2.6: se usa el cálculo anterior
+  try{DB.salidas=(await crudo(sb.from('salidas_pila').select('*').eq('acopio_id',a).gte('fecha',addDays(hoy(),-30)).order('fecha',{ascending:false}).limit(3000))).map(mapSalida)}catch(e){}
+  if(hornosOn()){try{const[h,c1,c2]=await Promise.all([crudo(sb.from('hornos').select('*').eq('acopio_id',a).order('nombre')),
+      crudo(sb.from('cargues_horno').select('*').eq('acopio_id',a).gte('inicio',addDays(hoy(),-30)).order('inicio',{ascending:false}).limit(3000)),
+      crudo(sb.from('cargues_horno').select('*').eq('acopio_id',a).is('fin',null))]);
+    DB.hornos=h.map(r=>({id:r.id,nombre:r.nombre,cap:+r.capacidad_t,activo:r.activo!==false}));const m={};c2.concat(c1).forEach(r=>m[r.id]=r);DB.cargues=Object.values(m).map(mapCargue).sort((x,y)=>x.inicio<y.inicio?1:-1)}catch(e){}}
+}
+// Saldo de una pila en kg: entradas con peso neto menos salidas. Sin v2.6, solo las entradas de los últimos 30 días.
+const saldoPila=id=>DB.saldos&&DB.saldos[id]?DB.saldos[id].ent-DB.saldos[id].sal:sumT(DB.viajes.filter(v=>v.pila===id&&v.ps!=null));
+const abiertos=()=>(DB.cargues||[]).filter(c=>!c.fin);
+const cargueDe=h=>abiertos().find(c=>c.horno===h);
+
+// --- Trazabilidad: agrupa filas (viaje, proveedor, mina, tipo, kg, calidad) y las muestra en una hoja ---
+function hojaOrigen(titulo,sub,rows){
+  const tot=rows.reduce((s,r)=>s+(+r.kg),0);
+  if(!tot){hoja(titulo,'<p class="vacio">Sin carbón registrado.</p>');return}
+  const g=(key,nom)=>{const m={};rows.forEach(r=>{const k=r[key]||'-';(m[k]=m[k]||{n:nom(r),kg:0,v:0}).kg+=+r.kg;m[k].v++});return Object.values(m).sort((a,b)=>b.kg-a.kg)};
+  const porTipo=g('tipo',r=>T(r.tipo).nombre||r.tipo),porProv=g('proveedor_id',r=>P(r.proveedor_id).nombre),porMina=g('mina_id',r=>M(r.mina_id).nombre+(M(r.mina_id).titulo?', título '+M(r.mina_id).titulo:''));
+  const tipoIds={};rows.forEach(r=>tipoIds[T(r.tipo).nombre||r.tipo]=r.tipo);
+  const an=rows.filter(r=>r.cenizas!=null),ta=an.reduce((s,r)=>s+(+r.kg),0),w=k=>ta?an.reduce((s,r)=>s+(+r[k])*(+r.kg),0)/ta:null;
+  const fila=(x,cls)=>`<div><span class="n">${cls?`<i class="sw ${cls}"></i>`:''}${esc(x.n)}</span><span class="t2"><i class="gx ${cls||''}" style="width:${(x.kg/tot*100).toFixed(1)}%"></i></span><b>${fT(x.kg)} <span class="mut">${Math.round(x.kg/tot*100)} %</span></b></div>`;
+  const vs=rows.slice().sort((a,b)=>b.kg-a.kg);
+  hoja(titulo,`<p class="mut" style="margin-top:0">${esc(sub)}</p>
+   <div class="kp" style="margin-bottom:14px"><div class="k"><div class="v">${fT(tot)}</div><div class="t">Carbón</div></div><div class="k"><div class="v">${rows.length}</div><div class="t">Viajes de origen</div></div><div class="k"><div class="v">${porProv.length}</div><div class="t">Proveedores</div></div><div class="k"><div class="v">${porMina.length}</div><div class="t">Minas</div></div></div>
+   <div class="card"><h3>Por tipo de carbón</h3><div class="mzc">${dona(porTipo.map(x=>[x.n,x.kg]),tot,(tot/1000).toLocaleString('es-CO',{maximumFractionDigits:0}),'t',porTipo.map(x=>cTipo(tipoIds[x.n])))}
+    <div class="leg">${porTipo.map(x=>`<div><i class="${cTipo(tipoIds[x.n])}"></i><span>${esc(x.n)}</span><b>${fT(x.kg)}</b><em>${Math.round(x.kg/tot*100)} %</em></div>`).join('')}</div></div></div>
+   ${ta?`<div class="card"><h3>Calidad ponderada del carbón</h3><dl class="kv"><dt>Cenizas</dt><dd>${f1(w('cenizas'))} %</dd><dt>Volátiles</dt><dd>${f1(w('volatiles'))} %</dd><dt>Azufre</dt><dd>${f1(w('azufre'))} %</dd><dt>FSI</dt><dd>${f1(w('fsi'))}</dd></dl>${ta<tot?`<p class="demo">Calculada sobre ${fT(ta)} con análisis de laboratorio (${Math.round(ta/tot*100)} %).</p>`:''}</div>`:''}
+   <div class="card"><h3>Por proveedor</h3><div class="pbars">${porProv.map(x=>fila(x)).join('')}</div></div>
+   <div class="card"><h3>Por mina y título</h3><div class="pbars">${porMina.map(x=>fila(x)).join('')}</div></div>
+   <div class="card"><h3>Viajes de origen (${vs.length})</h3><div class="scroll"><table class="stack"><thead><tr><th>Viaje</th><th>Fecha</th><th>Proveedor</th><th>Mina</th><th>Tipo</th><th class="num">Toneladas</th></tr></thead><tbody>
+   ${vs.slice(0,300).map(r=>`<tr><td>${esc(r.viaje_id)}</td><td>${esc(r.fecha||'')}</td><td>${esc(P(r.proveedor_id).nombre)}</td><td>${esc(M(r.mina_id).nombre)}</td><td><i class="sw ${cTipo(r.tipo)}"></i>${esc(r.tipo)}</td><td class="num">${fT(+r.kg)}</td></tr>`).join('')}</tbody></table></div>
+   ${vs.length>300?`<p class="demo">Se muestran los 300 viajes con más carbón de ${vs.length}.</p>`:''}<p class="demo">Reparto proporcional: cada salida lleva la misma proporción de cada viaje que había en la pila en ese momento.</p></div>`);
+}
+async function origenPila(id){const p=PI(id);cargando2();try{const r=await crudo(sb.rpc('composicion_pila',{p:id}));hojaOrigen('Origen de '+p.nombre,'Lo que hay hoy en la pila, por proveedor, mina y viaje.',r)}catch(e){toast('No se pudo leer el origen: '+(e.message||e))}}
+async function origenCargue(id){const c=(DB.cargues||[]).find(x=>x.id===id)||{};cargando2();try{const r=await crudo(sb.rpc('trazabilidad',{p_cargue:id}));hojaOrigen('Origen del cargue '+(c.numero||''),H(c.horno).nombre+', cargado el '+(c.inicio?fFH(c.inicio):'')+'.',r)}catch(e){toast('No se pudo leer el origen: '+(e.message||e))}}
+async function origenSalida(id){const s=(DB.salidas||[]).find(x=>x.id===id)||{};cargando2();try{const r=await crudo(sb.rpc('trazabilidad',{p_salida:id}));hojaOrigen('Origen de la venta','Venta a '+(s.cliente||'')+(s.remision?', remisión '+s.remision:'')+', '+(s.fecha?fFH(s.fecha):'')+'.',r)}catch(e){toast('No se pudo leer el origen: '+(e.message||e))}}
+function cargando2(){modal('<p class="mut">Siguiendo el carbón hasta sus viajes de origen…</p>')}
+
+// --- Formulario de salida de una pila ---
+function formSalida(pilaId){
+  const p=PI(pilaId),disp=saldoPila(pilaId),hs=hornosOn()?(DB.hornos||[]).filter(h=>h.activo):[],ab=abiertos();
+  const opcH=ab.map(c=>`<option value="${c.id}">Cargue ${esc(c.numero)} (${esc(H(c.horno).nombre)}, lleva ${fT(c.kg)})</option>`).join('')+hs.filter(h=>!cargueDe(h.id)).map(h=>`<option value="nuevo:${h.id}">Nuevo cargue en ${esc(h.nombre)} (${h.cap.toLocaleString('es-CO')} t)</option>`).join('');
+  modal(`<div class="row" style="justify-content:space-between"><h2 style="margin:0">Salida de ${esc(p.nombre)}</h2><button data-close>Cerrar</button></div>
+  <p class="mut">Disponible: <b>${fT(disp)}</b>. La salida se reparte en proporción entre los viajes que hay en la pila.</p>
+  <form id="fSal"><input type="hidden" name="pila" value="${esc(pilaId)}"><div class="f2">
+   <div><label for="sT">Toneladas</label><input id="sT" name="t" type="number" min="0.1" step="0.1" max="${(disp/1000).toFixed(1)}" required inputmode="decimal"></div>
+   <div><label for="sF">Fecha y hora</label><input id="sF" name="fecha" type="datetime-local" value="${tsLocal(new Date())}" required></div></div>
+   <fieldset class="dest"><legend>Destino</legend>
+    ${hs.length?`<label><input type="radio" name="destino" value="horno" ${p.tipo!=='TE'?'checked':''}> Hornos de coque</label>`:''}
+    <label><input type="radio" name="destino" value="venta" ${!hs.length||p.tipo==='TE'?'checked':''}> Venta a un tercero</label></fieldset>
+   ${hs.length?`<div class="dH"><label for="sC">Cargue</label><select id="sC" name="cargue">${opcH||'<option value="">No hay hornos libres ni cargues abiertos</option>'}</select></div>`:''}
+   <div class="dV f2"><div><label for="sCl">Cliente</label><input id="sCl" name="cliente" placeholder="Empresa compradora"></div><div><label for="sR">Remisión</label><input id="sR" name="remision"></div><div><label for="sPl">Placa del camión</label><input id="sPl" name="placa" autocapitalize="characters"></div></div>
+   ${p.tipo!=='TE'?'<p class="demo dV">Esta pila no es de carbón térmico: confirma que la venta es correcta.</p>':''}
+   <button class="pri" style="margin-top:12px">Registrar salida</button></form>`);
+  destinoSal();
+}
+function destinoSal(){const f=$('#fSal');if(!f)return;const v=(f.querySelector('input[name=destino]:checked')||{}).value;
+  f.querySelectorAll('.dH').forEach(e=>e.hidden=v!=='horno');f.querySelectorAll('.dV').forEach(e=>e.hidden=v!=='venta');const cl=$('#sCl');if(cl)cl.required=v==='venta'}
+async function guardarSalida(x){
+  const pila=String(x.get('pila')),kg=Math.round(Number(x.get('t'))*1000),fecha=new Date(String(x.get('fecha'))).toISOString(),destino=String(x.get('destino')||'venta');
+  if(!(kg>0)){toast('Escribe las toneladas');return false}
+  if(kg>saldoPila(pila)+1){toast('La pila solo tiene '+fT(saldoPila(pila)));return false}
+  const fila={acopio_id:ACID(),pila_id:pila,kg,fecha,destino};let nuevo=null;
+  if(destino==='horno'){let c=String(x.get('cargue')||'');if(!c){toast('Elige un cargue o un horno libre');return false}
+    if(c.startsWith('nuevo:')){nuevo=await q(sb.from('cargues_horno').insert({acopio_id:ACID(),horno_id:c.slice(6),inicio:fecha}).select().single());c=nuevo.id}fila.cargue_id=c}
+  else{fila.cliente=String(x.get('cliente')||'').trim();fila.remision=String(x.get('remision')||'').trim()||null;fila.placa=String(x.get('placa')||'').toUpperCase().replace(/[^A-Z0-9]/g,'')||null;if(!fila.cliente){toast('Escribe el cliente');return false}}
+  try{await q(sb.from('salidas_pila').insert(fila))}catch(e){if(nuevo)await sb.from('cargues_horno').delete().eq('id',nuevo.id);return false}
+  await cargarPatio();cerrar();toast('Salida de '+fT(kg)+' desde '+PI(pila).nombre);return true}
+
+// --- Pantalla Hornos ---
+function vHornos(){
+  const hs=DB.hornos||[],cs=DB.cargues||[],ab=abiertos(),ok=puedeSalida(),ahora=Date.now();
+  const cerr=cs.filter(c=>c.fin&&c.coque),kgC=cerr.reduce((s,c)=>s+c.kg,0),kgQ=cerr.reduce((s,c)=>s+c.coque,0),
+    hrs=cerr.length?cerr.reduce((s,c)=>s+(new Date(c.fin)-new Date(c.inicio))/36e5,0)/cerr.length:0,ren=kgC?kgQ/kgC*100:0,carg30=cs.reduce((s,c)=>s+c.kg,0);
+  const porH={};cerr.forEach(c=>{(porH[c.horno]=porH[c.horno]||{n:H(c.horno).nombre,kg:0}).kg+=c.coque});const ph=Object.values(porH).sort((a,b)=>b.kg-a.kg),mx=Math.max(1,...ph.map(x=>x.kg));
+  $('#view').innerHTML=`<div class="cab"><div><h1>Hornos</h1><div class="mut">${ab.length} de ${hs.length} horno${hs.length===1?'':'s'} en coquización, ${fT(ab.reduce((s,c)=>s+c.kg,0))} de carbón adentro</div></div></div>
+  <div class="kp anim" style="margin-bottom:16px">
+   <div class="k"><div class="v">${cnt(carg30,'t',fT(carg30))}</div><div class="t">Carbón cargado, 30 días</div></div>
+   <div class="k"><div class="v">${cnt(kgQ,'t',fT(kgQ))}</div><div class="t">Coque producido, 30 días</div></div>
+   <div class="k"><div class="v">${cnt(ren,'pct',Math.round(ren)+' %')}</div><div class="t">Rendimiento coque / carbón</div></div>
+   <div class="k"><div class="v">${hrs?fHoras(hrs):'–'}</div><div class="t">Tiempo medio de coquización</div></div></div>
+  ${hs.length?`<div class="hornos anim">${hs.map(h=>{const c=cargueDe(h.id),t=c?(ahora-new Date(c.inicio))/36e5:0,r=c?Math.min(1,t/(hrs||48)):0;
+    return`<div class="hn ${c?'on':''} ${h.activo?'':'off'}"><div class="row" style="justify-content:space-between"><b>${esc(h.nombre)}</b>${!h.activo?'<span class="chip c-bad">Fuera de servicio</span>':c?'<span class="chip c-warn">En coquización</span>':'<span class="chip c-ok">Libre</span>'}</div>
+     ${c?`<div class="ht">${fHoras(t)}</div><div class="mut">desde ${fFH(c.inicio)}, ${fT(c.kg)} de ${h.cap.toLocaleString('es-CO')} t</div><span class="t2"><i class="gx" style="width:${(r*100).toFixed(0)}%"></i></span>
+      <div class="row">${ok?`<button data-agregar="${c.id}">Agregar carbón</button><button class="pri" data-deshornar="${c.id}">Deshornar</button>`:''}<button data-tcar="${c.id}">Origen</button></div>`
+     :`<div class="mut">Capacidad ${h.cap.toLocaleString('es-CO')} t</div>${ok&&h.activo?`<div class="row"><button class="pri" data-cargar="${h.id}">Cargar horno</button></div>`:''}`}</div>`}).join('')}</div>`
+   :`<div class="card"><p class="vacio">Aún no hay hornos registrados.</p>${ed('hornos')?'<p><a href="#maestros">Registra los hornos en Datos</a>.</p>':''}</div>`}
+  ${ph.length?`<div class="card anim" style="margin-top:16px"><h3>Coque producido por horno, 30 días</h3><div class="pbars">${ph.map(x=>`<div><span class="n">${esc(x.n)}</span><span class="t2"><i class="gx" style="width:${(x.kg/mx*100).toFixed(1)}%"></i></span><b>${fT(x.kg)}</b></div>`).join('')}</div></div>`:''}
+  <div class="card anim" style="margin-top:16px"><h3>Deshornes recientes</h3>${cerr.length?`<div class="scroll"><table class="stack"><thead><tr><th>Cargue</th><th>Horno</th><th>Cargue</th><th>Deshorne</th><th class="num">Horas</th><th class="num">Carbón</th><th class="num">Coque</th><th class="num">Rend.</th><th class="num">CSR</th><th class="num">Cenizas</th><th></th></tr></thead><tbody>
+   ${cerr.slice(0,60).map(c=>`<tr><td>${esc(c.numero)}</td><td>${esc(H(c.horno).nombre)}</td><td>${fFH(c.inicio)}</td><td>${fFH(c.fin)}</td><td class="num">${f1((new Date(c.fin)-new Date(c.inicio))/36e5)}</td><td class="num">${fT(c.kg)}</td><td class="num">${fT(c.coque)}</td><td class="num">${c.kg?Math.round(c.coque/c.kg*100):0} %</td><td class="num">${f1(c.q.csr)}</td><td class="num">${c.q.cen==null?'–':f1(c.q.cen)+' %'}</td><td><button data-tcar="${c.id}">Origen</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="vacio">Aún no hay deshornes.</p>'}
+   <p class="demo">Cada cargue guarda de qué pilas, viajes, minas y proveedores salió su carbón: toca Origen.</p></div>`;
+}
+function formCargue(hornoId,cargueId){
+  const h=H(hornoId),c=cargueId?(DB.cargues||[]).find(x=>x.id===cargueId):null,ps=DB.pilas.map(p=>({p,d:saldoPila(p.id)})).filter(x=>x.d>0&&x.p.tipo!=='TE');
+  modal(`<div class="row" style="justify-content:space-between"><h2 style="margin:0">${c?'Agregar carbón a '+esc(c.numero):'Cargar '+esc(h.nombre)}</h2><button data-close>Cerrar</button></div>
+  <p class="mut">Capacidad ${h.cap.toLocaleString('es-CO')} t${c?', ya lleva '+fT(c.kg):''}. Escribe cuántas toneladas salen de cada pila: esa es la mezcla.</p>
+  <form id="fCargue"><input type="hidden" name="horno" value="${esc(hornoId)}"><input type="hidden" name="cargue" value="${esc(cargueId||'')}">
+   <div class="f2"><div><label for="cgF">Fecha y hora${c?'':' de cargue'}</label><input id="cgF" name="fecha" type="datetime-local" value="${tsLocal(new Date())}" required></div>
+   ${c?'':'<div><label for="cgH">Humedad de la mezcla (%), opcional</label><input id="cgH" name="hum" type="number" step="0.1" min="0" max="40"></div>'}</div>
+   <div class="mezcla">${ps.map(({p,d})=>`<div class="mx"><span><i class="sw ${cTipo(p.tipo)}"></i><b>${esc(p.nombre)}</b><span class="mut">disponible ${fT(d)}</span></span><input name="p_${p.id}" type="number" min="0" step="0.1" max="${(d/1000).toFixed(1)}" placeholder="0" aria-label="Toneladas de ${esc(p.nombre)}" inputmode="decimal"></div>`).join('')||'<p class="vacio">No hay carbón coquizable disponible en las pilas.</p>'}</div>
+   <p class="mut" id="cgTot">Total: 0,0 t</p>
+   <button class="pri" style="margin-top:8px">${c?'Agregar a la mezcla':'Registrar cargue'}</button></form>`);
+}
+function totalCargue(){const f=$('#fCargue');if(!f)return;let s=0;f.querySelectorAll('.mx input').forEach(i=>s+=Number(i.value)||0);const h=H(f.horno.value),c=(DB.cargues||[]).find(x=>x.id===f.cargue.value),tot=s+(c?c.kg/1000:0);
+  $('#cgTot').innerHTML='Total: <b>'+tot.toLocaleString('es-CO',{minimumFractionDigits:1,maximumFractionDigits:1})+' t</b>'+(h.cap&&tot>h.cap?' <span class="chip c-warn">Pasa la capacidad del horno</span>':'')}
+async function guardarCargue(x){
+  const horno=String(x.get('horno')),fecha=new Date(String(x.get('fecha'))).toISOString(),filas=[];let cid=String(x.get('cargue')||''),nuevo=null;
+  for(const[k,v]of x.entries())if(k.startsWith('p_')&&Number(v)>0){const kg=Math.round(Number(v)*1000),pid=k.slice(2);if(kg>saldoPila(pid)+1){toast(PI(pid).nombre+' solo tiene '+fT(saldoPila(pid)));return false}filas.push({acopio_id:ACID(),pila_id:pid,kg,fecha,destino:'horno'})}
+  if(!filas.length){toast('Escribe las toneladas de al menos una pila');return false}
+  if(!cid){const hum=x.get('hum');nuevo=await q(sb.from('cargues_horno').insert({acopio_id:ACID(),horno_id:horno,inicio:fecha,humedad_mezcla:hum===''||hum==null?null:Number(hum)}).select().single());cid=nuevo.id}
+  try{await q(sb.from('salidas_pila').insert(filas.map(f=>({...f,cargue_id:cid}))))}catch(e){if(nuevo)await sb.from('cargues_horno').delete().eq('id',nuevo.id);return false}
+  await cargarPatio();cerrar();const c=DB.cargues.find(z=>z.id===cid);toast((nuevo?'Cargue '+(c?c.numero:'')+' registrado':'Carbón agregado')+': '+fT(filas.reduce((s,f)=>s+f.kg,0)));return true}
+async function formDeshorne(id){
+  const c=(DB.cargues||[]).find(x=>x.id===id);if(!c)return;cargando2();
+  let rows=[];try{rows=await crudo(sb.rpc('trazabilidad',{p_cargue:id}))}catch(e){}
+  const an=rows.filter(r=>r.cenizas!=null),ta=an.reduce((s,r)=>s+(+r.kg),0),w=k=>ta?an.reduce((s,r)=>s+(+r[k])*(+r.kg),0)/ta:null,hrs=(Date.now()-new Date(c.inicio))/36e5;
+  modal(`<div class="row" style="justify-content:space-between"><h2 style="margin:0">Deshornar ${esc(c.numero)}</h2><button data-close>Cerrar</button></div>
+  <p class="mut">${esc(H(c.horno).nombre)}, cargado el ${fFH(c.inicio)} con ${fT(c.kg)} de carbón; lleva ${fHoras(hrs)}.</p>
+  ${ta?`<dl class="kv"><dt>Mezcla cargada</dt><dd>cenizas ${f1(w('cenizas'))} %, volátiles ${f1(w('volatiles'))} %, azufre ${f1(w('azufre'))} %, FSI ${f1(w('fsi'))}</dd></dl>`:''}
+  <form id="fDesh"><input type="hidden" name="cid" value="${esc(id)}"><div class="f2">
+   <div><label for="dF">Fecha y hora de deshorne</label><input id="dF" name="fin" type="datetime-local" value="${tsLocal(new Date())}" required></div>
+   <div><label for="dQ">Coque producido (t)</label><input id="dQ" name="coque" type="number" step="0.1" min="0.1" required inputmode="decimal"></div></div>
+   <h3 class="sec">Calidad del coque (opcional)</h3><div class="f2">
+   ${[['cen','Cenizas (%)'],['mv','Materia volátil (%)'],['az','Azufre (%)'],['hum','Humedad (%)'],['csr','CSR'],['cri','CRI']].map(([k,l])=>`<div><label for="dq_${k}">${l}</label><input id="dq_${k}" name="${k}" type="number" step="0.01" min="0" inputmode="decimal"></div>`).join('')}</div>
+   <p class="mut" id="dRen"></p><button class="pri" style="margin-top:8px">Registrar deshorne</button></form>`);
+}
+async function guardarDeshorne(x){
+  const id=String(x.get('cid')),c=DB.cargues.find(z=>z.id===id),fin=new Date(String(x.get('fin'))),coque=Math.round(Number(x.get('coque'))*1000);
+  if(fin<=new Date(c.inicio)){toast('El deshorne debe ser después del cargue');return false}if(!(coque>0)){toast('Escribe el coque producido');return false}
+  const n=k=>{const v=x.get(k);return v===''||v==null?null:Number(v)};
+  await q(sb.from('cargues_horno').update({fin:fin.toISOString(),coque_kg:coque,coque_cenizas:n('cen'),coque_volatiles:n('mv'),coque_azufre:n('az'),coque_humedad:n('hum'),coque_csr:n('csr'),coque_cri:n('cri')}).eq('id',id));
+  await cargarPatio();cerrar();toast(c.numero+' deshornado: '+fT(coque)+' de coque ('+Math.round(coque/c.kg*100)+' %)');return true}
+async function anularSalida(id){const s=DB.salidas.find(x=>x.id===id);if(!s)return;
+  modal(`<h2>¿Anular esta salida?</h2><p>${fT(s.kg)} de ${esc(PI(s.pila).nombre)} del ${fFH(s.fecha)} (${s.destino==='venta'?'venta a '+esc(s.cliente):'cargue de horno'}). El carbón vuelve a la pila con su mismo origen.</p><div class="row"><button class="peligro" data-anularok="${esc(id)}">Sí, anular</button><button data-close>Cancelar</button></div>`)}
+
+// --- Datos: hornos ---
+function seccionHornos(){if(!hornosOn()||!ed('hornos'))return'';const hs=DB.hornos||[];
+  return`<details class="card" id="fx-hornos" ${rolAc()==='patio'?'open':''}><summary>${svg('hornos')}Hornos (${hs.length})</summary><div class="scroll"><table class="stack"><thead><tr><th>Horno</th><th class="num">Capacidad (t)</th><th>En servicio</th></tr></thead><tbody>
+  ${hs.map(h=>`<tr><td><b>${esc(h.nombre)}</b></td><td><input type="number" min="1" step="any" data-hcap="${h.id}" value="${h.cap}" aria-label="Capacidad de ${esc(h.nombre)}" style="min-width:110px;text-align:right"></td><td><label style="display:inline-flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" data-hact="${h.id}" ${h.activo?'checked':''} style="width:auto;min-height:0"> ${h.activo?'Sí':'No'}</label></td></tr>`).join('')||'<tr><td colspan="3" class="mut">Sin hornos.</td></tr>'}</tbody></table></div>
+  <form id="fHorno" class="f2" style="margin-top:10px"><input name="nombre" placeholder="Nombre, p. ej. Horno 1 o Batería A" required><input name="cap" type="number" min="1" step="any" placeholder="Capacidad de cargue en toneladas" required><button class="dark">Agregar horno</button></form>
+  <p class="demo">Hornos usa esta lista para registrar cargues y deshornes.</p></details>`}
+
+// --- Demo: salidas diarias a hornos y venta de térmico, para que el inventario no solo crezca ---
+async function demoSalidas(){
+  if(!esDemo()||rolAc()!=='admin'||!hornosOn()||!DB.saldos||!(DB.hornos||[]).length)return 0;
+  const hs=DB.hornos.filter(h=>h.activo);if(!hs.length)return 0;
+  const t=hoy(),dia=f=>DB.salidas.some(s=>tsLocal(s.fecha).slice(0,10)===f),coq=DB.pilas.filter(p=>p.tipo!=='TE'),te=DB.pilas.find(p=>p.tipo==='TE');
+  const libre={};hs.forEach(h=>{const c=cargueDe(h.id);libre[h.id]=c?new Date(c.inicio).getTime()+48*36e5:0});
+  let n=0;
+  for(let k=29;k>=0;k--){const f=addDays(t,-k);if(dia(f))continue;if(k===0&&horaDec()<15)break;
+    const [y,mo,dd]=f.split('-').map(Number),base=new Date(y,mo-1,dd,15,0,0).getTime();
+    const ent={};DB.viajes.filter(v=>v.fecha===f&&v.pila&&v.ps!=null).forEach(v=>ent[v.pila]=(ent[v.pila]||0)+neto(v));
+    const totC=coq.reduce((s,p)=>s+(ent[p.id]||0),0)*.92;if(totC<20000)continue;
+    const fr=hs.filter(h=>libre[h.id]<=base).slice(0,3);if(!fr.length)continue;
+    const nC=Math.min(fr.length,Math.max(1,Math.ceil(totC/(fr[0].cap*1000*.95))));
+    try{
+      const cg=await q(sb.from('cargues_horno').insert(fr.slice(0,nC).map((h,i)=>({acopio_id:ACID(),horno_id:h.id,inicio:new Date(base+i*40*60000).toISOString(),humedad_mezcla:+(7+rnd()*2).toFixed(1)}))).select());
+      const sal=[];cg.forEach(c=>{const meta=Math.min(totC/nC,H(c.horno_id).cap*1000);coq.forEach(p=>{const kg=Math.round((ent[p.id]||0)/(totC/.92||1)*meta);if(kg>500)sal.push({acopio_id:ACID(),pila_id:p.id,kg,fecha:c.inicio,destino:'horno',cargue_id:c.id})})});
+      if(sal.length)await q(sb.from('salidas_pila').insert(sal));n+=sal.length;
+      const fin=[];cg.forEach(c=>{const ini=new Date(c.inicio).getTime(),fn=ini+(46+rnd()*5)*36e5;libre[c.horno_id]=fn;
+        if(fn<Date.now()){const kg=sal.filter(s=>s.cargue_id===c.id).reduce((s,x)=>s+x.kg,0);if(kg)fin.push({id:c.id,acopio_id:ACID(),horno_id:c.horno_id,inicio:c.inicio,fin:new Date(fn).toISOString(),coque_kg:Math.round(kg*(.7+rnd()*.06)),
+          coque_cenizas:+(11+rnd()*2.5).toFixed(2),coque_volatiles:+(.8+rnd()*.7).toFixed(2),coque_azufre:+(.6+rnd()*.25).toFixed(2),coque_humedad:+(2+rnd()*3).toFixed(1),coque_csr:+(56+rnd()*10).toFixed(1),coque_cri:+(24+rnd()*8).toFixed(1)})}});
+      if(fin.length)await q(sb.from('cargues_horno').upsert(fin));
+      if(te&&ent[te.id]>5000){await q(sb.from('salidas_pila').insert({acopio_id:ACID(),pila_id:te.id,kg:Math.round(ent[te.id]*.9),fecha:new Date(base+3*36e5).toISOString(),destino:'venta',cliente:'Termoeléctrica Paipa (prueba)',remision:'R-'+f.replace(/-/g,'').slice(2)}));n++}
+    }catch(e){break}}
+  if(n)await cargarPatio();return n}
+
+function vPatio(){
+  const pend=DB.viajes.filter(v=>!v.pila).slice().reverse(),ok=puedeSalida(),hoyS=(DB.salidas||[]).filter(s=>tsLocal(s.fecha).slice(0,10)===hoy()),kgHoy=hoyS.reduce((a,s)=>a+s.kg,0);
+  const P2=DB.pilas.map(p=>{const vv=DB.viajes.filter(v=>v.pila===p.id&&v.ps!=null),cl=vv.filter(v=>v.lab),tl=cl.reduce((s,v)=>s+neto(v),0),w=k=>tl?cl.reduce((s,v)=>s+v.lab[k]*neto(v),0)/tl:0;return{p,t:Math.max(0,saldoPila(p.id)),w,n:vv.length}});
+  const tot=P2.reduce((a,x)=>a+x.t,0),cap=DB.pilas.reduce((a,p)=>a+(p.cap||0),0),v26=!!DB.saldos;
+  $('#view').innerHTML=`<div class="cab"><div><h1>Patio</h1><div class="mut">${pend.length} viaje${pend.length===1?'':'s'} sin pila asignada${v26?', '+hoyS.length+' salida'+(hoyS.length===1?'':'s')+' hoy':''}</div></div></div>
+  <div class="kp anim" style="margin-bottom:16px">
+   <div class="k"><div class="v">${cnt(tot,'t',fT(tot))}</div><div class="t">En patio</div></div>
+   <div class="k ${cap&&tot/1000/cap>.9?'w':''}"><div class="v">${cnt(cap?tot/1000/cap*100:0,'pct',Math.round(cap?tot/1000/cap*100:0)+' %')}</div><div class="t">Ocupación de ${cap.toLocaleString('es-CO')} t</div></div>
+   <div class="k"><div class="v">${v26?cnt(kgHoy,'t',fT(kgHoy)):cnt(DB.pilas.length,'n',DB.pilas.length)}</div><div class="t">${v26?'Salió hoy':'Pilas'}</div></div>
+   <div class="k ${pend.length?'w':''}"><div class="v">${cnt(pend.length,'n',pend.length)}</div><div class="t">Sin pila</div></div></div>
+  <div class="pilas">${P2.map(({p,t,w,n})=>{const r=p.cap?t/1000/p.cap:0,sp=T(p.tipo).spec||{};return`<div class="pila anim"><div class="pt"><div><h3>${esc(p.nombre)}</h3><div class="mut">${esc(T(p.tipo).nombre||p.tipo||'')}${v26?'':', '+n+' viaje'+(n===1?'':'s')}</div></div>
+    <div class="arc pq"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="tr" cx="60" cy="60" r="50" fill="none" stroke-width="12"/>${r>0?`<circle class="va ${r>.9?'hi':cTipo(p.tipo)}" cx="60" cy="60" r="50" fill="none" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(Math.min(1,r)*2*Math.PI*50).toFixed(1)} ${(2*Math.PI*50).toFixed(1)}"/>`:''}</svg><span><b>${cnt(r*100,'pct',Math.round(r*100)+' %')}</b>lleno</span></div></div>
+    <div class="t">${cnt(t,'t',fT(t))} <span class="mut">de ${(p.cap||0).toLocaleString('es-CO')} t</span></div>
+    <div class="qbars">${[['Cenizas',w('cen'),sp.cen,1],['Volátiles',w('mv'),45,1],['Azufre',w('az'),sp.az,1],['FSI',w('fsi'),9,0]].map(([l,x,lim,mayor])=>`<div><span>${l}</span><span class="t2"><i class="gx ${lim&&l!=='Volátiles'&&(mayor?x>lim:x<lim&&l!=='FSI')?'hi':''}" style="width:${Math.min(100,lim?x/(lim*(l==='Volátiles'?1:1.4))*100:0).toFixed(1)}%"></i></span><b>${f1(x)}${l==='FSI'?'':' %'}</b></div>`).join('')}</div>
+    ${v26?`<div class="row" style="margin-top:12px">${ok&&t>0?`<button class="pri" data-sal="${p.id}">Registrar salida</button>`:''}<button data-tpila="${p.id}">Origen</button></div>`:''}</div>`}).join('')}</div>
+  <div class="card anim" style="margin-top:16px"><h3>Viajes sin pila asignada (${pend.length})</h3>${pend.length?`<div class="asig">
+  ${pend.map(v=>{const tp=v.lab?(v.lab.sem==='R'?'TE':v.lab.tipoReal):v.tipoDecl,sug=(DB.pilas.find(p=>p.tipo===tp)||DB.pilas[0]||{}).id;
+   return`<div class="as"><span class="pla">${esc(v.placa)}</span><span class="d"><b>${esc(P(v.prov).nombre)}</b><span class="mut">${esc(v.hora)}, ${esc(v.id)}</span></span><span class="c2">${semChip(v.lab)}</span><select data-pila="${esc(v.id)}" aria-label="Pila para ${esc(v.placa)}">${DB.pilas.map(p=>`<option value="${p.id}" ${p.id===sug?'selected':''}>${esc(p.nombre)}</option>`).join('')}</select><button class="pri" data-asig="${esc(v.id)}">Descargar aquí</button></div>`}).join('')}</div>
+  <p class="demo">La pila sugerida sale del análisis de laboratorio; sin análisis, del tipo declarado.</p>`:'<p class="vacio">Todo asignado.</p>'}</div>
+  ${v26?`<div class="card anim" style="margin-top:16px"><h3>Salidas de pila, últimos 30 días (${(DB.salidas||[]).length})</h3>${(DB.salidas||[]).length?`<div class="scroll"><table class="stack"><thead><tr><th>Fecha</th><th>Pila</th><th class="num">Toneladas</th><th>Destino</th><th></th></tr></thead><tbody>
+   ${DB.salidas.slice(0,80).map(s=>{const c=s.cargue&&(DB.cargues||[]).find(x=>x.id===s.cargue),abierta=s.destino==='venta'||(c&&!c.fin);return`<tr><td>${fFH(s.fecha)}</td><td><i class="sw ${cTipo(PI(s.pila).tipo)}"></i>${esc(PI(s.pila).nombre)}</td><td class="num">${fT(s.kg)}</td><td>${s.destino==='venta'?'Venta a '+esc(s.cliente)+(s.remision?', remisión '+esc(s.remision):''):'Horno, cargue '+esc(c?c.numero:'')}</td>
+    <td><div class="row" style="flex-wrap:nowrap"><button data-${s.destino==='venta'?'tsal':'tcar'}="${s.destino==='venta'?s.id:s.cargue}">Origen</button>${puedeAnular()&&abierta?`<button data-anular="${s.id}">Anular</button>`:''}</div></td></tr>`}).join('')}</tbody></table></div>`:'<p class="vacio">Aún no hay salidas registradas.</p>'}
+   <p class="demo">${hornosOn()?'Las salidas a hornos también se registran desde Hornos, al cargar cada horno. ':''}Cada salida guarda de qué viajes, minas y proveedores salió el carbón.</p></div>`
+  :'<div class="card"><p class="demo">Para registrar salidas de pila con trazabilidad falta correr el script hornos_trazabilidad_v2_6.sql en Supabase.</p></div>'}`;
 }
 
 /* ============ Marca de la empresa: logo y tema ============ */
@@ -599,20 +790,21 @@ const nombreRol=r=>r==='superadmin'?'Superadministrador':ROLES[r]||ROLES_EMP[r]|
 const esEmpresa=()=>YO&&(YO.rol==='admin_empresa'||YO.rol==='gerente_empresa');
 // Rol con el que se actúa dentro del acopio abierto (igual que en la base de datos)
 const rolAc=()=>!YO?null:YO.rol==='superadmin'?'admin':YO.rol==='admin_empresa'?'admin':YO.rol==='gerente_empresa'?'gerente':YO.rol;
-const vistas={empresa:vEmpresa,inicio:vInicio,bascula:vBascula,laboratorio:vLab,patio:vPatio,pagos:vPagos,maestros:vMaestros,usuarios:vUsuarios,acopios:vAcopios};
+const vistas={empresa:vEmpresa,inicio:vInicio,bascula:vBascula,laboratorio:vLab,patio:vPatio,hornos:vHornos,pagos:vPagos,maestros:vMaestros,usuarios:vUsuarios,acopios:vAcopios};
 const PERMISOS={superadmin:['inicio','maestros','empresa','acopios','pagos','bascula','laboratorio','patio','usuarios'],
   admin_empresa:['empresa','maestros','inicio','pagos','bascula','laboratorio','patio','usuarios'],gerente_empresa:['empresa','maestros','inicio','pagos','usuarios'],
   admin:['inicio','maestros','bascula','laboratorio','patio','pagos','usuarios'],gerente:['inicio','maestros','pagos'],bascula:['bascula','maestros'],laboratorio:['laboratorio','maestros'],patio:['patio','maestros'],contabilidad:['pagos','maestros','inicio']};
-const permitidas=()=>{if(!YO)return[];const p=PERMISOS[YO.rol]||[];return AC?p:p.filter(k=>k==='acopios')};
+const permitidas=()=>{if(!YO)return[];let p=PERMISOS[YO.rol]||[];if(!AC)return p.filter(k=>k==='acopios');
+  if(hornosOn()&&HORNOS_ROLES.includes(YO.rol)){const i=p.indexOf('patio');p=i>=0?[...p.slice(0,i+1),'hornos',...p.slice(i+1)]:[...p.slice(0,3),'hornos',...p.slice(3)]}return p};
 const vistaActual=()=>{const k=(location.hash||'').slice(1),p=permitidas();return p.includes(k)?k:p[0]};
 const ICO={inicio:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',empresa:'<path d="M3 21V7l7-4v18M10 21h11V10l-7-3M14 12h3M14 16h3M6 9h1M6 13h1M6 17h1"/>',
   acopios:'<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>',bascula:'<path d="M12 3v3M5 9h14M6 9l-3 7a3 3 0 0 0 6 0zM18 9l-3 7a3 3 0 0 0 6 0zM12 6v15M8 21h8"/>',
   laboratorio:'<path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7 15h10"/>',patio:'<path d="M2 20l6-9 4 5 3-4 7 8zM2 20h20"/>',
-  pagos:'<path d="M3 6h18v12H3zM3 10h18M7 15h4"/>',maestros:'<path d="M4 4h10l6 6v10H4zM14 4v6h6M8 14h8M8 17h5"/>',usuarios:'<path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a5 5 0 0 0-5-5"/>',
+  pagos:'<path d="M3 6h18v12H3zM3 10h18M7 15h4"/>',hornos:'<path d="M12 3c1.5 3 5 5 5 9.5a5 5 0 0 1-10 0c0-2 1-3.5 2.2-4.5.1 2 1 3 2 3.2C11 8 10.5 5.5 12 3zM4 21h16"/>',maestros:'<path d="M4 4h10l6 6v10H4zM14 4v6h6M8 14h8M8 17h5"/>',usuarios:'<path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a5 5 0 0 0-5-5"/>',
   mas:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
   amp:'<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',back:'<path d="m15 5-7 7 7 7"/>',warn:'<path d="M12 3 2 20h20zM12 10v4M12 17v.5"/>',x:'<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>',
   chk:'<path d="m5 12 4 4 10-10"/>',wa:'<path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/>'};
-const NOMBRES={inicio:'Gerente',empresa:'Empresa',acopios:'Acopios',bascula:'Báscula',laboratorio:'Laboratorio',patio:'Patio',pagos:'Pagos',maestros:'Datos',usuarios:'Usuarios'};
+const NOMBRES={inicio:'Gerente',empresa:'Empresa',acopios:'Acopios',bascula:'Báscula',laboratorio:'Laboratorio',patio:'Patio',hornos:'Hornos',pagos:'Pagos',maestros:'Datos',usuarios:'Usuarios'};
 const svg=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICO[k]+'</svg>';
 function pintarMenu(k,p){
   const muchos=p.length>5;
@@ -656,11 +848,14 @@ async function entrarAcopio(id){
   if(YO.rol==='superadmin'||esEmpresa()){try{localStorage.setItem('acopio_sel_'+YO.id,id||'')}catch(e){}}
   if(!AC){render();return}
   cargando('Cargando '+AC.nombre+'…');bState={modo:'entrada',placa:'',mina:null,tipo:null,salidaId:null};labSel=null;LIQS=[];
-  await Promise.all([cargarMaestros(),cargarViajes()]);suscribir();
-  await demoAlDia();
+  await Promise.all([cargarMaestros(),cargarViajes()]);await cargarPatio();suscribir();
+  await demoAlDia();await cargarPatio();{const ns=await demoSalidas();if(ns)toast('Demo al día: '+ns+' salidas de pila simuladas')}
   try{const kd='datos_'+YO.id+'_'+AC.id;if(faltanDatos()&&permitidas().includes('maestros')&&!sessionStorage.getItem(kd)){sessionStorage.setItem(kd,'1');location.hash='#maestros'}}catch(e){}
   render();
 }
+async function leerAcopios(){let r=await sb.from('acopios').select('*, empresas(id,nit,nombre,activo,logo,tema,modulo_hornos)').order('nombre');
+  if(r.error)r=await sb.from('acopios').select('*, empresas(id,nit,nombre,activo,logo,tema)').order('nombre');
+  if(r.error){toast('Error: '+r.error.message);throw r.error}return r.data}
 async function iniciarSesion(){
   const{data:{session}}=await sb.auth.getSession();
   if(!session){YO=null;render();return}
@@ -671,7 +866,7 @@ async function iniciarSesion(){
     b.textContent=(pf&&pf.nombre||session.user.email).split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
     if(!pf||!pf.activo){YO={rol:'-',nombre:session.user.email,email:session.user.email};AC=null;render();return}
     YO={...pf,email:session.user.email};b.title=YO.nombre+' ('+nombreRol(YO.rol)+')';
-    ACOPIOS=await q(sb.from('acopios').select('*, empresas(id,nit,nombre,activo,logo,tema)').order('nombre'));
+    ACOPIOS=await leerAcopios();
     if(esEmpresa())ACOPIOS=ACOPIOS.filter(a=>a.empresa_id===YO.empresa_id);else if(YO.rol!=='superadmin')ACOPIOS=ACOPIOS.filter(a=>a.id===YO.acopio_id);
     let id=YO.acopio_id;
     if(YO.rol==='superadmin'||esEmpresa()){let g='';try{g=localStorage.getItem('acopio_sel_'+YO.id)||''}catch(e){}id=ACOPIOS.some(a=>a.id===g)?g:(ACOPIOS[0]&&ACOPIOS[0].id)}
@@ -759,13 +954,13 @@ async function vEmpresa(){
 async function vAcopios(){
   cargando('Cargando acopios…');
   let us=[],vh=[],emps=[];
-  try{[ACOPIOS,emps,us,vh]=await Promise.all([q(sb.from('acopios').select('*, empresas(id,nit,nombre,activo,logo,tema)').order('nombre')),q(sb.from('empresas').select('*').order('nombre')),q(sb.from('perfiles').select('acopio_id,empresa_id,activo')),q(sb.from('viajes').select('acopio_id').eq('fecha',hoy()))])}catch(e){return}
+  try{[ACOPIOS,emps,us,vh]=await Promise.all([leerAcopios(),q(sb.from('empresas').select('*').order('nombre')),q(sb.from('perfiles').select('acopio_id,empresa_id,activo')),q(sb.from('viajes').select('acopio_id').eq('fecha',hoy()))])}catch(e){return}
   if(vistaActual()!=='acopios')return;
   pintarCabecera();
   const cu=id=>us.filter(u=>u.acopio_id===id&&u.activo).length,cv=id=>vh.filter(v=>v.acopio_id===id).length;
   $('#view').innerHTML=`<div class="cab"><div><h1>Empresas y acopios</h1><div class="mut">Cada empresa (NIT) puede tener varios acopios. Los datos de cada acopio solo los ve su gente y los usuarios de su empresa. Tú los ves todos.</div></div></div>
   ${emps.map(e=>{const acs=ACOPIOS.filter(a=>a.empresa_id===e.id);return`<div class="card anim"><div class="row" style="justify-content:space-between"><div><h3 style="margin:0">${esc(e.nombre)}</h3><div class="mut">NIT ${esc(e.nit||'—')}, ${us.filter(u=>u.empresa_id===e.id&&u.activo).length} usuario(s) de empresa</div></div>
-   <div class="row">${e.activo?'<span class="chip c-ok">Activa</span>':'<span class="chip c-bad">Suspendida</span>'}<button data-esusp="${e.id}">${e.activo?'Suspender empresa':'Reactivar empresa'}</button></div></div>
+   <div class="row">${e.activo?'<span class="chip c-ok">Activa</span>':'<span class="chip c-bad">Suspendida</span>'}${'modulo_hornos' in e?`<button data-hmod="${e.id}" aria-pressed="${!!e.modulo_hornos}">${svg('hornos')}${e.modulo_hornos?'Hornos: activo':'Activar hornos'}</button>`:''}<button data-esusp="${e.id}">${e.activo?'Suspender empresa':'Reactivar empresa'}</button></div></div>
    <div class="acs">${acs.map(a=>`<div class="ac ${a.activo?'':'off'}"><div class="row" style="justify-content:space-between"><span class="cod">${esc(a.codigo)}</span>${a.activo?'<span class="chip c-ok">Activo</span>':'<span class="chip c-bad">Suspendido</span>'}</div>
     <b>${esc(a.nombre)}</b><span class="mut">${esc(a.municipio||'')}</span>
     <div class="ns"><div><b>${cnt(cv(a.id),'n',cv(a.id))}</b><span class="mut">viajes hoy</span></div><div><b>${cnt(cu(a.id),'n',cu(a.id))}</b><span class="mut">usuarios</span></div></div>
@@ -820,6 +1015,17 @@ document.addEventListener('click',async e=>{
   if(d.pagar){if(ocupado)return;ocupado=true;try{await q(sb.rpc('marcar_liquidacion_pagada',{liq:d.pagar}));toast('Liquidación marcada como pagada')}catch(e){}finally{ocupado=false}vPagos();return}
   if(d.liq){verLiquidacion(d.liq);return}
   if(d.er){empR=d.er;vEmpresa();return}
+  if(d.sal){formSalida(d.sal);return}
+  if(d.tpila){origenPila(d.tpila);return}
+  if(d.tcar){origenCargue(d.tcar);return}
+  if(d.tsal){origenSalida(d.tsal);return}
+  if(d.cargar){formCargue(d.cargar);return}
+  if(d.agregar){const c=DB.cargues.find(x=>x.id===d.agregar);if(c)formCargue(c.horno,c.id);return}
+  if(d.deshornar){formDeshorne(d.deshornar);return}
+  if(d.anular){anularSalida(d.anular);return}
+  if(d.anularok){if(ocupado)return;ocupado=true;try{await q(sb.from('salidas_pila').delete().eq('id',d.anularok));toast('Salida anulada: el carbón volvió a la pila')}catch(e){}finally{ocupado=false}cerrar();await cargarPatio();render();return}
+  if(d.hmod){if(ocupado)return;ocupado=true;try{const e=(await q(sb.from('empresas').select('*').eq('id',d.hmod)))[0],era=!!e.modulo_hornos;await q(sb.from('empresas').update({modulo_hornos:!era}).eq('id',e.id));toast('Módulo de hornos '+(era?'apagado':'activado')+' para '+e.nombre);
+    ACOPIOS=await leerAcopios();if(AC){AC=ACOPIOS.find(a=>a.id===AC.id)||AC;await cargarPatio()}}catch(e){}finally{ocupado=false}render();return}
   if(d.esusp){if(ocupado)return;ocupado=true;try{const e=(await q(sb.from('empresas').select('*').eq('id',d.esusp)))[0];await q(sb.from('empresas').update({activo:!e.activo}).eq('id',e.id));toast(e.nombre+(e.activo?' suspendida':' reactivada'))}catch(e){}finally{ocupado=false}vAcopios();return}
   if(d.susp){if(ocupado)return;const a=ACOPIOS.find(x=>x.id===d.susp);ocupado=true;try{await q(sb.from('acopios').update({activo:!a.activo}).eq('id',a.id));toast(a.nombre+(a.activo?' suspendido':' reactivado'))}catch(e){}finally{ocupado=false}vAcopios();return}
   if(d.uact){if(ocupado)return;const u=USUARIOS.find(x=>x.id===d.uact);ocupado=true;try{await q(sb.from('perfiles').update({activo:!u.activo}).eq('id',u.id));toast(u.nombre+(u.activo?' desactivado':' activado'))}catch(e){}finally{ocupado=false}vUsuarios();return}
@@ -858,6 +1064,9 @@ document.addEventListener('change',async e=>{
     else if(t.id==='selSal'){bState.salidaId=t.value||null;const v=DB.viajes.find(x=>x.id===t.value);if(v&&V(v.placa))BasculaSimulada.subir(Math.round((V(v.placa).tara+(rnd()*2-1)*80)/10)*10);vBascula()}
     else if(t.id==='selLab'){labSel=t.value||null;vLab()}
     else if(d.rv){await q(sb.from('proveedores').update({rucom_vence:t.value}).eq('id',d.rv));P(d.rv).rucomVence=t.value;toast('Fecha actualizada');vMaestros()}
+    else if(t.name==='destino'&&t.closest('#fSal')){destinoSal();return}
+    else if(d.hcap){const v=Number(t.value);if(!(v>0)){toast('La capacidad debe ser mayor que cero');return}await q(sb.from('hornos').update({capacidad_t:v}).eq('id',d.hcap));await cargarPatio();toast('Capacidad guardada')}
+    else if(d.hact){await q(sb.from('hornos').update({activo:t.checked}).eq('id',d.hact));await cargarPatio();toast(H(d.hact).nombre+(t.checked?' en servicio':' fuera de servicio'));vMaestros()}
     else if(d.pcap){const v=Number(t.value);if(!(v>0)){toast('La capacidad debe ser mayor que cero');return}await q(sb.from('pilas').update({capacidad_t:v}).eq('id',d.pcap));await cargarMaestros();toast('Capacidad guardada')}
     else if(d.tv){await q(sb.from('minas').update({titulo_vence:t.value}).eq('id',d.tv));M(d.tv).tituloVence=t.value;toast('Fecha actualizada');vMaestros()}
     else if(d.tp){await q(sb.from('especificaciones').update({[d.k]:Number(t.value)}).eq('acopio_id',ACID()).eq('tipo_id',d.tp));await cargarMaestros();toast('Guardado')}
@@ -865,6 +1074,7 @@ document.addEventListener('change',async e=>{
     else if(t.id==='inMeta'){const v=Math.max(1,Number(t.value)||1);await q(sb.from('configuracion').upsert({acopio_id:ACID(),clave:'meta_diaria_t',valor:v}));DB.meta=v;toast('Meta guardada')}
   }catch(err){}
 });
+document.addEventListener('input',e=>{if(e.target.closest&&e.target.closest('#fCargue'))totalCargue()});
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('section[data-amp]')){e.preventDefault();ampliar(e.target.dataset.amp);return}if(e.key==='Enter'&&e.target.id==='inPl'){e.preventDefault();identificar(e.target.value)}if(e.key==='Escape')cerrar()});
 document.addEventListener('submit',async e=>{
   const f=e.target;e.preventDefault();if(ocupado)return;
@@ -876,6 +1086,10 @@ document.addEventListener('submit',async e=>{
     if(f.id==='fU'){const rol=String(x.get('rol')),emp=rol in ROLES_EMP;try{await crearUsuario({acopioId:emp?null:ACID(),empresaId:emp?AC.empresa_id:null,nombre:String(x.get('nombre')).trim(),email:String(x.get('email')).trim().toLowerCase(),clave:String(x.get('clave')),rol});toast('Usuario creado');ocupado=false;vUsuarios()}catch(err){toast(err.message)}return}
     if(f.id==='fA'){try{await crearAcopio(x)}catch(err){}ocupado=false;await vAcopios();return}
     if(f.id==='fReglas'){const v={};for(const[k,val]of x.entries())v[k]=Number(val);await q(sb.from('configuracion').upsert({acopio_id:ACID(),clave:'reglas_calidad',valor:v}));DB.reglas=v;toast('Reglas guardadas');return}
+    if(f.id==='fSal'){if(await guardarSalida(x))render();return}
+    if(f.id==='fCargue'){if(await guardarCargue(x))render();return}
+    if(f.id==='fDesh'){if(await guardarDeshorne(x))render();return}
+    if(f.id==='fHorno'){await q(sb.from('hornos').insert({acopio_id:ACID(),nombre:String(x.get('nombre')).trim(),capacidad_t:Number(x.get('cap'))}));await cargarPatio();toast('Horno agregado');vMaestros();return}
     if(f.id==='fPila'){await q(sb.from('pilas').insert({acopio_id:ACID(),nombre:String(x.get('nombre')).trim(),tipo_id:x.get('tipo'),capacidad_t:Number(x.get('cap'))}));await cargarMaestros();toast('Pila agregada');vMaestros()}
     if(f.id==='fP'){await q(sb.from('proveedores').insert({acopio_id:ACID(),nombre:x.get('nombre'),nit:x.get('nit'),rucom:x.get('rucom'),rucom_vence:x.get('vence')}));await cargarMaestros();toast('Proveedor agregado');vMaestros()}
     if(f.id==='fM'){const tipos=x.getAll('tipos');let def=String(x.get('def'));if(!tipos.includes(def))tipos.push(def);

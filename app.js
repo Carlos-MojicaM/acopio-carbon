@@ -618,25 +618,26 @@ function seccionHornos(){if(!hornosOn()||!ed('hornos'))return'';const hs=DB.horn
 async function demoSalidas(){
   if(!esDemo()||rolAc()!=='admin'||!hornosOn()||!DB.saldos||!(DB.hornos||[]).length)return 0;
   const hs=DB.hornos.filter(h=>h.activo);if(!hs.length)return 0;
+  // Limpieza: cargues abiertos que quedaron sin carbón (de una simulación interrumpida) se borran
+  const vacios=abiertos().filter(c=>!c.kg&&Date.now()-new Date(c.inicio)>36e5);
+  if(vacios.length){try{await crudo(sb.from('cargues_horno').delete().in('id',vacios.map(c=>c.id)))}catch(e){}await cargarPatio()}
   const t=hoy(),dia=f=>DB.salidas.some(s=>tsLocal(s.fecha).slice(0,10)===f),coq=DB.pilas.filter(p=>p.tipo!=='TE'),te=DB.pilas.find(p=>p.tipo==='TE');
   const libre={};hs.forEach(h=>{const c=cargueDe(h.id);libre[h.id]=c?new Date(c.inicio).getTime()+48*36e5:0});
   let n=0;
-  for(let k=29;k>=0;k--){const f=addDays(t,-k);if(dia(f))continue;if(k===0&&horaDec()<15)break;
-    const [y,mo,dd]=f.split('-').map(Number),base=new Date(y,mo-1,dd,15,0,0).getTime();
+  for(let k=29;k>=0;k--){const f=addDays(t,-k);if(dia(f))continue;if(k===0&&horaDec()<19)break;
+    const [y,mo,dd]=f.split('-').map(Number),base=new Date(y,mo-1,dd,18,30,0).getTime();   // después de la última llegada del día
     const ent={};DB.viajes.filter(v=>v.fecha===f&&v.pila&&v.ps!=null).forEach(v=>ent[v.pila]=(ent[v.pila]||0)+neto(v));
-    const totC=coq.reduce((s,p)=>s+(ent[p.id]||0),0)*.92;if(totC<20000)continue;
-    const fr=hs.filter(h=>libre[h.id]<=base).slice(0,3);if(!fr.length)continue;
-    const nC=Math.min(fr.length,Math.max(1,Math.ceil(totC/(fr[0].cap*1000*.95))));
-    try{
-      const cg=await q(sb.from('cargues_horno').insert(fr.slice(0,nC).map((h,i)=>({acopio_id:ACID(),horno_id:h.id,inicio:new Date(base+i*40*60000).toISOString(),humedad_mezcla:+(7+rnd()*2).toFixed(1)}))).select());
-      const sal=[];cg.forEach(c=>{const meta=Math.min(totC/nC,H(c.horno_id).cap*1000);coq.forEach(p=>{const kg=Math.round((ent[p.id]||0)/(totC/.92||1)*meta);if(kg>500)sal.push({acopio_id:ACID(),pila_id:p.id,kg,fecha:c.inicio,destino:'horno',cargue_id:c.id})})});
-      if(sal.length)await q(sb.from('salidas_pila').insert(sal));n+=sal.length;
-      const fin=[];cg.forEach(c=>{const ini=new Date(c.inicio).getTime(),fn=ini+(46+rnd()*5)*36e5;libre[c.horno_id]=fn;
-        if(fn<Date.now()){const kg=sal.filter(s=>s.cargue_id===c.id).reduce((s,x)=>s+x.kg,0);if(kg)fin.push({id:c.id,acopio_id:ACID(),horno_id:c.horno_id,inicio:c.inicio,fin:new Date(fn).toISOString(),coque_kg:Math.round(kg*(.7+rnd()*.06)),
-          coque_cenizas:+(11+rnd()*2.5).toFixed(2),coque_volatiles:+(.8+rnd()*.7).toFixed(2),coque_azufre:+(.6+rnd()*.25).toFixed(2),coque_humedad:+(2+rnd()*3).toFixed(1),coque_csr:+(56+rnd()*10).toFixed(1),coque_cri:+(24+rnd()*8).toFixed(1)})}});
-      if(fin.length)await q(sb.from('cargues_horno').upsert(fin));
-      if(te&&ent[te.id]>5000){await q(sb.from('salidas_pila').insert({acopio_id:ACID(),pila_id:te.id,kg:Math.round(ent[te.id]*.9),fecha:new Date(base+3*36e5).toISOString(),destino:'venta',cliente:'Termoeléctrica Paipa (prueba)',remision:'R-'+f.replace(/-/g,'').slice(2)}));n++}
-    }catch(e){break}}
+    const sumE=coq.reduce((s,p)=>s+(ent[p.id]||0),0),totC=sumE*.92;
+    const fr=hs.filter(h=>libre[h.id]<=base).slice(0,3);
+    if(totC>=20000&&fr.length){const nC=Math.min(fr.length,Math.max(1,Math.ceil(totC/(fr[0].cap*1000*.95))));
+      for(let i=0;i<nC;i++){const h=fr[i],ini=new Date(base+i*40*60000).toISOString(),meta=Math.min(totC/nC,h.cap*1000);let c=null;
+        try{c=await crudo(sb.from('cargues_horno').insert({acopio_id:ACID(),horno_id:h.id,inicio:ini,humedad_mezcla:+(7+rnd()*2).toFixed(1)}).select().single());
+          const sal=coq.map(p=>({acopio_id:ACID(),pila_id:p.id,kg:Math.round((ent[p.id]||0)/sumE*meta),fecha:ini,destino:'horno',cargue_id:c.id})).filter(x=>x.kg>500);
+          await crudo(sb.from('salidas_pila').insert(sal));n+=sal.length;const kg=sal.reduce((s,x)=>s+x.kg,0),fn=new Date(ini).getTime()+(46+rnd()*5)*36e5;libre[h.id]=fn;
+          if(fn<Date.now())await crudo(sb.from('cargues_horno').update({fin:new Date(fn).toISOString(),coque_kg:Math.round(kg*(.7+rnd()*.06)),
+            coque_cenizas:+(11+rnd()*2.5).toFixed(2),coque_volatiles:+(.8+rnd()*.7).toFixed(2),coque_azufre:+(.6+rnd()*.25).toFixed(2),coque_humedad:+(2+rnd()*3).toFixed(1),coque_csr:+(56+rnd()*10).toFixed(1),coque_cri:+(24+rnd()*8).toFixed(1)}).eq('id',c.id))}
+        catch(e){console.warn('demo hornos',f,e&&e.message);if(c)await sb.from('cargues_horno').delete().eq('id',c.id)}}}
+    if(te&&ent[te.id]>5000){try{await crudo(sb.from('salidas_pila').insert({acopio_id:ACID(),pila_id:te.id,kg:Math.round(ent[te.id]*.9),fecha:new Date(base+60*60000).toISOString(),destino:'venta',cliente:'Termoeléctrica Paipa (prueba)',remision:'R-'+f.replace(/-/g,'').slice(2)}));n++}catch(e){console.warn('demo venta',f,e&&e.message)}}}
   if(n)await cargarPatio();return n}
 
 function vPatio(){

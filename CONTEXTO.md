@@ -14,7 +14,8 @@ y verificar el resultado final antes de entregar (regla absoluta: revisar dos ve
 Optimizar créditos: no usar Cowork sin su autorización.
 
 ## Dónde vive
-- **App publicada:** https://acopios.paisminero.com (GitHub Pages, dominio propio; también carlos-mojicam.github.io/acopio-carbon).
+- **App publicada:** https://acopios.paisminero.com, servida por **Cloudflare Pages** (proyecto `acopio-carbon`, también https://acopio-carbon.pages.dev) desde el 08-12-2026. DNS en el cPanel de ClicPanda: registro CNAME `acopios` → `acopio-carbon.pages.dev` (paisminero.com NO está en Cloudflare; solo cambia ese subdominio). Antes estaba en GitHub Pages.
+- **Dominio por empresa (plan):** cada empresa puede tener un subdominio propio (`acopio.empresa.com`) con un CNAME a `acopio-carbon.pages.dev`; primero se agrega en Cloudflare → Pages → Custom domains (evita error 522) y luego el CNAME. Un dominio raíz exigiría pasar esa zona a Cloudflare. No usar el Worker `acopio-carbon` (creado por error; los Workers solo aceptan dominios de zonas en Cloudflare).
 - **Código:** GitHub `Carlos-MojicaM/acopio-carbon` (antes acopio-carb-n; redirige). Rama `main`. Archivos: `index.html` (estilos y cascarón), `app.js` (toda la lógica), `supabase/` (scripts SQL), `CNAME`.
 - **Base de datos:** Supabase, proyecto `acopio-carbón`, URL `https://lvqvwzzxshzondlmcvzl.supabase.co`, región São Paulo, plan Free. La clave **publishable** está en `app.js` (es pública). La clave secreta nunca va al código ni al chat.
 - **Proyecto en claude.ai:** "Automatizacion Minas" (plan original en `claude/Plan_Automatizacion_Recepcion_Carbon.md`).
@@ -46,7 +47,7 @@ Segunda ronda (commit d0a3e08, 06-12-2026): animaciones de entrada (clases `.ani
 ## Cómo se prueba (no hay acceso a Supabase desde el sandbox)
 1. SQL: PostgreSQL 16 local con "stubs" de `auth`, `storage` y la publicación `supabase_realtime`; correr scripts y pruebas de permisos por rol con `set role authenticated` + `request.jwt.sub`.
 2. App: Playwright cargando `index.html` y reemplazando el CDN de supabase-js por un **mock** en memoria (tablas, triggers básicos, RPCs). Capturas a 390 px (celular) y 1280 px.
-3. Publicar: commit + push a `main` (GitHub Pages despliega solo). Verificar con `git ls-remote`.
+3. Publicar: commit + push a `main` (Cloudflare Pages despliega solo, ~1 min). Verificar con `git ls-remote` y cargando app.js en https://acopio-carbon.pages.dev.
 
 ## Pendientes conocidos
 - Confirmar que Carlos ejecutó `actualizar_a_v2_4.sql` en Supabase (si no, la App falla con "precio_ton does not exist").

@@ -19,3 +19,5 @@ Los scripts esperan la App en `/home/claude/acopio-carbon` y escriben capturas e
 - `hornos_test.mjs`: salidas de pila, venta, cargue, deshorne, origen, anular, módulo apagado y encendido.
 - `galeria.mjs` + `informe.py` + `informe.tpl` + `acc.mjs`: capturas de todas las pantallas por rol y la página de informe.
 - `sql/`: base PostgreSQL local de prueba. `crear_bd_prueba.sh` crea la base `t26` con esquema, permisos v2.5, demo y v2.6 (necesita `sudo pg_ctlcluster 16 main start`). `permisos_v2_6.sql` prueba permisos por rol (cambiar el id del acopio en `t.ac`).
+- `dia1_bascula_patio.mjs` (día 1): `node dia1_bascula_patio.mjs A|B|XSS|todo`. A = 15 entradas y salidas en báscula, bloqueos RUCOM/título y pantallas prohibidas; B = patio (descargar, saldos, 3 ventas, cargue con mezcla y agregar carbón, exceso, origen); XSS = nombres con HTML en 10 pantallas. Capturas en `/home/claude/shots/dia1`.
+- `sql/seguridad_dia1.sql` (día 1): pruebas de permisos por rol en la base `t26` (pesos, RUCOM, trazabilidad, hornos, entre acopios, anon y flujos normales). Para probar la propuesta `supabase/seguridad_v2_7.sql`, correrla antes.

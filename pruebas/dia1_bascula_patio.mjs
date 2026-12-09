@@ -17,7 +17,7 @@ async function page(w,q,m=mock){const p=await b.newPage({viewport:{width:w,heigh
 const hash=async(p,h)=>{await p.evaluate(h=>location.hash=h,h);await p.waitForTimeout(700)};
 const D=(p,f,a)=>p.evaluate(f,a);
 const esperar=async(p,sel,ms=9000)=>{const t=Date.now();while(Date.now()-t<ms){if(await p.$eval(sel,b=>!b.disabled).catch(()=>false))return true;await p.waitForTimeout(150)}return false};
-const shot=(p,n,full=false)=>p.screenshot({path:OUT+n+'.png',fullPage:full});
+const shot=async(p,n,full=false)=>{await p.evaluate(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));return p.screenshot({path:OUT+n+'.png',fullPage:full})};
 const modo=process.argv[2]||'todo';
 process.on('uncaughtException',e=>{console.log(R.join('\n'));console.log('EXCEPCIÓN',e);process.exit(1)});process.on('unhandledRejection',e=>{console.log(R.join('\n'));console.log('EXCEPCIÓN',e);process.exit(1)});
 
@@ -73,7 +73,7 @@ if(modo==='A'||modo==='todo'){
  await p.click('[data-m="entrada"]');await p.waitForTimeout(200);
  await p.fill('#inPl','LNZ812');await p.click('#btnPl');await p.waitForTimeout(2500);
  const bl1=await p.$$eval('.block:not(.aviso)',x=>x.map(e=>e.textContent));ok(bl1.some(t=>/RUCOM/.test(t))&&await p.$eval('#capE',b=>b.disabled),'LNZ812 (Minas El Tunal) bloqueado por RUCOM vencido: '+bl1.join(' | '));
- await shot(p,'A3_bloqueo_rucom_390');
+ await p.$eval('.block:not(.aviso)',e=>e.scrollIntoView({block:'center'}));await shot(p,'A3_bloqueo_rucom_390');
  await p.fill('#inPl','GHP317');await p.click('#btnPl');await p.waitForTimeout(2500);
  const bl2=await p.$$eval('.block:not(.aviso)',x=>x.map(e=>e.textContent));ok(bl2.some(t=>/[Tt]ítulo/.test(t))&&await p.$eval('#capE',b=>b.disabled),'GHP317 (Mina Las Brisas) bloqueado por título vencido: '+bl2.join(' | '));
  // Forzar el botón deshabilitado desde la consola (lo que haría alguien que "se salta" la App)

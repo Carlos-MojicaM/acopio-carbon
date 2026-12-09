@@ -79,3 +79,19 @@ begin
 end $$;
 drop trigger if exists salidas_en_fila on public.salidas_pila;
 create trigger salidas_en_fila before insert on public.salidas_pila for each row execute function public.salida_en_fila();
+
+-- ---------- 5. Cargues de horno ----------
+create or replace function public.cargues_reglas_por_rol() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null or public.puede(old.acopio_id, array['admin','gerente']) then return new; end if;
+  if old.fin is not null and (new.fin, new.coque_kg, new.coque_cenizas, new.coque_volatiles, new.coque_azufre, new.coque_humedad, new.coque_csr, new.coque_cri, new.inicio)
+     is distinct from (old.fin, old.coque_kg, old.coque_cenizas, old.coque_volatiles, old.coque_azufre, old.coque_humedad, old.coque_csr, old.coque_cri, old.inicio) then
+    raise exception 'El cargue % ya fue deshornado: solo el administrador o el gerente lo corrigen', old.numero;
+  end if;
+  if new.inicio is distinct from old.inicio then
+    raise exception 'La hora de cargue solo la corrige el administrador o el gerente';
+  end if;
+  return new;
+end $$;
+drop trigger if exists cargues_reglas_rol on public.cargues_horno;
+create trigger cargues_reglas_rol before update on public.cargues_horno for each row execute function public.cargues_reglas_por_rol();

@@ -1049,7 +1049,7 @@ document.addEventListener('click',async e=>{
   else if(b.id==='simLab'){const v=DB.viajes.find(x=>x.id===labSel),l=labSimulado(rnd()<.85?v.tipoDecl:pick(['BV','MV','AV','TE']));for(const k in l)$('#l_'+k).value=l[k];revisarLab()}
   else if(d.lab){labSel=d.lab;vLab();const f=$('#fL');if(f&&matchMedia('(max-width:899px)').matches)f.scrollIntoView({behavior:MOV?'smooth':'auto',block:'center'})}
   else if(d.asig){if(ocupado)return;const v=DB.viajes.find(x=>x.id===d.asig),pila=document.querySelector('select[data-pila="'+d.asig+'"]').value;ocupado=true;
-    try{await q(sb.from('viajes').update({pila_id:pila}).eq('id',v.id));v.pila=pila;toast(v.id+' descargado en '+PI(pila).nombre);vPatio()}catch(e){}finally{ocupado=false}}
+    try{await q(sb.from('viajes').update({pila_id:pila}).eq('id',v.id));v.pila=pila;await cargarPatio();toast(v.id+' descargado en '+PI(pila).nombre);vPatio()}catch(e){}finally{ocupado=false}}
   else if(d.pr){pagoR=d.pr;vPagos()}
   else if(d.qrv){const v=V(d.qrv);modal(`<h2>Sticker del camión ${esc(v.placa)}</h2><p class="mut">Se pega en el parabrisas. Sirve para todos los viajes de este camión.</p><div class="ticket"><div class="qr">${qrSvg('VEH:'+v.placa)}</div><dl class="kv" style="flex:1"><dt>Placa</dt><dd>${esc(v.placa)}</dd><dt>Proveedor</dt><dd>${esc(P(v.prov).nombre)}</dd><dt>Mina</dt><dd>${esc(M(v.mina).nombre)}</dd></dl></div><button class="pri" data-close style="margin-top:12px">Cerrar</button>`)}
   else if(b.id==='seed'&&!ocupado)seedFichas();

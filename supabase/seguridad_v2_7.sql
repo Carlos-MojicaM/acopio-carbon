@@ -95,3 +95,18 @@ begin
 end $$;
 drop trigger if exists cargues_reglas_rol on public.cargues_horno;
 create trigger cargues_reglas_rol before update on public.cargues_horno for each row execute function public.cargues_reglas_por_rol();
+
+-- ---------- 6. "Creado por" = usuario real ----------
+create or replace function public.fijar_autor() returns trigger language plpgsql set search_path = public as $$
+begin
+  if auth.uid() is not null then new.creado_por := auth.uid(); end if;
+  return new;
+end $$;
+drop trigger if exists viajes_autor on public.viajes;
+create trigger viajes_autor before insert on public.viajes for each row execute function public.fijar_autor();
+drop trigger if exists salidas_autor on public.salidas_pila;
+create trigger salidas_autor before insert on public.salidas_pila for each row execute function public.fijar_autor();
+drop trigger if exists cargues_autor on public.cargues_horno;
+create trigger cargues_autor before insert on public.cargues_horno for each row execute function public.fijar_autor();
+
+select 'Listo: reglas de seguridad por rol (v2.7)' as resultado;

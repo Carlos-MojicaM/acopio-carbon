@@ -69,3 +69,13 @@ begin
 end $$;
 drop trigger if exists viajes_borrar_salio on public.viajes;
 create trigger viajes_borrar_salio before delete on public.viajes for each row execute function public.viajes_no_borrar_si_salio();
+
+-- ---------- 4. Salidas de una misma pila al mismo tiempo ----------
+-- Cada salida espera a que termine la anterior de la misma pila antes de calcular lo disponible.
+create or replace function public.salida_en_fila() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  perform 1 from pilas where id = new.pila_id for update;
+  return new;
+end $$;
+drop trigger if exists salidas_en_fila on public.salidas_pila;
+create trigger salidas_en_fila before insert on public.salidas_pila for each row execute function public.salida_en_fila();

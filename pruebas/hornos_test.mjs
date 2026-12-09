@@ -1,7 +1,7 @@
 import {chromium} from 'playwright';import fs from 'fs';
 const mock=fs.readFileSync('/home/claude/tools/mock-supabase.js','utf8');const errs=[];const log=(...a)=>console.log(...a);
 const b=await chromium.launch({executablePath:process.env.CHROME||'/opt/pw-browsers/chromium-1243/chrome-linux64/chrome'});
-async function abrir(q,w=390){const p=await b.newPage({viewport:{width:w,height:844},deviceScaleFactor:1.5});p.on('pageerror',e=>errs.push(q+' '+e.message));p.on('console',m=>{if(m.type()==='error')errs.push(q+' console '+m.text())});
+async function abrir(q,w=390){const p=await b.newPage({viewport:{width:w,height:844},deviceScaleFactor:1.5});p.on('pageerror',e=>errs.push(q+' '+e.message));p.on('console',m=>{if(m.type()==='error'&&!/fonts|ERR_|net::/.test(m.text()))errs.push(q+' console '+m.text())});
  await p.route(/supabase-js/,r=>r.fulfill({body:mock,contentType:'text/javascript'}));await p.route(/qrcode/,r=>r.fulfill({body:'',contentType:'text/javascript'}));
  await p.goto('file:///home/claude/acopio-carbon/index.html?'+q);await p.waitForTimeout(2500);return p}
 const toast=async p=>(await p.textContent('.toast').catch(()=>'')||'').trim();

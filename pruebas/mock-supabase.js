@@ -103,7 +103,7 @@
     then(ok,ko){return Promise.resolve().then(()=>this.run()).then(ok,ko)}}
   const sesion={user:{id:'U1',email:'carlos@demo.co'}};let logueado=P.get('login')!=='1';
   const rpc=(n,a)=>{let data=null;
-    if(n==='cerrar_liquidacion'){const vs=D.viajes.filter(v=>v.acopio_id===a.ac&&v.proveedor_id===a.prov&&v.fecha>=a.p_desde&&v.fecha<=a.p_hasta&&v.peso_salida_kg!=null&&!v.liquidacion_id&&D.analisis_lab.some(x=>x.viaje_id===v.id));
+    if(n==='cerrar_liquidacion'){const vs=D.viajes.filter(v=>v.acopio_id===a.ac&&v.proveedor_id===a.prov&&v.fecha>=a.p_desde&&v.fecha<=a.p_hasta&&v.peso_salida_kg!=null&&!v.liquidacion_id&&D.analisis_lab.some(x=>x.viaje_id===v.id&&(v.pila_id||x.semaforo==='R')));
       const id=uid();let kg=0,b=0,dd=0;vs.forEach(v=>{const l=D.analisis_lab.find(x=>x.viaje_id===v.id),n=v.peso_entrada_kg-v.peso_salida_kg;kg+=n;const x=n/1000*l.precio_ton;b+=x;dd+=x*Math.min(100,l.castigo_pct)/100;v.liquidacion_id=id});
       D.liquidaciones.unshift({id,acopio_id:a.ac,proveedor_id:a.prov,numero:'LIQ-SAM01-'+String(D.liquidaciones.length+1).padStart(4,'0'),desde:a.p_desde,hasta:a.p_hasta,viajes:vs.length,toneladas:Math.round(kg)/1000,valor_bruto:Math.round(b*100)/100,descuento:Math.round(dd*100)/100,valor_neto:Math.round((b-dd)*100)/100,estado:'cerrada',creado_en:new Date().toISOString()});data=id}
     if(n==='marcar_liquidacion_pagada'){const l=D.liquidaciones.find(x=>x.id===a.liq);l.estado='pagada';l.pagado_en=new Date().toISOString()}

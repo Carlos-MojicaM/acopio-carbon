@@ -355,12 +355,14 @@ async function guardarLab(e){
 
 let pagoR='30',LIQS=[];
 const puedeLiquidar=()=>['admin','contabilidad'].includes(rolAc());
+// Por liquidar: solo viajes completos (pesaje de salida, análisis y pila) que no estén en otra liquidación. Un rechazado entra aunque no tenga pila (se paga en $0). Igual que cerrar_liquidacion v2.7.
+const porLiquidar=(v,desde,hasta)=>v.fecha>=desde&&v.fecha<=hasta&&v.lab&&v.ps!=null&&!v.liq&&(v.pila||v.lab.sem==='R');
 async function vPagos(){
   cargando('Cargando liquidaciones…');
   try{LIQS=await q(sb.from('liquidaciones').select('*').eq('acopio_id',ACID()).order('creado_en',{ascending:false}).limit(200))}catch(e){return}
   if(vistaActual()!=='pagos')return;
   const t=hoy(),desde=pagoR==='hoy'?t:addDays(t,pagoR==='7'?-6:-29);
-  const vs=DB.viajes.filter(v=>v.fecha>=desde&&v.fecha<=t&&v.lab&&v.ps!=null&&!v.liq),pr={};
+  const vs=DB.viajes.filter(v=>porLiquidar(v,desde,t)),pr={};
   vs.forEach(v=>{const x=pr[v.prov]=pr[v.prov]||{n:0,kg:0,b:0,d:0,r:0};const val=valor(v);x.n++;x.kg+=neto(v);x.b+=val.bruto;x.d+=val.desc;if(v.lab.sem==='R')x.r++});
   const tot=Object.values(pr).reduce((s,x)=>s+x.b-x.d,0),porPagar=LIQS.filter(l=>l.estado==='cerrada').reduce((s,l)=>s+ +l.valor_neto,0);
   const ok=puedeLiquidar(),pagado=LIQS.filter(l=>l.estado==='pagada').reduce((s,l)=>s+ +l.valor_neto,0),prs=Object.entries(pr).sort((a,b)=>(b[1].b-b[1].d)-(a[1].b-a[1].d)),mxP=Math.max(...prs.map(([,x])=>x.b),1);
@@ -374,7 +376,7 @@ async function vPagos(){
   ${Object.entries(pr).sort((a,b)=>(b[1].b-b[1].d)-(a[1].b-a[1].d)).map(([id,x])=>`<tr><td>${esc(P(id).nombre)}${x.r?` <span class="chip c-bad">${x.r} rechazo${x.r>1?'s':''}</span>`:''}</td><td class="num">${x.n}</td><td class="num">${fT(x.kg)}</td><td class="num">${fCOP(x.b)}</td><td class="num">${fCOP(x.d)}</td><td class="num"><b>${fCOP(x.b-x.d)}</b></td>
    <td>${ok?`<button class="pri" data-cerrar="${esc(id)}">Cerrar liquidación</button>`:''}</td></tr>`).join('')||'<tr><td colspan="7" class="mut">No hay viajes pendientes por liquidar en este periodo.</td></tr>'}
   </tbody></table></div>
-  <p class="demo">Entran los viajes con peso neto y análisis que aún no están en una liquidación, del ${esc(desde)} al ${esc(t)}. El valor usa el precio vigente cuando se hizo cada análisis. Al cerrar la liquidación, sus viajes quedan bloqueados: no se pueden cambiar pesos, origen ni análisis.${ok?'':' Solo el administrador o contabilidad pueden cerrar liquidaciones.'}</p></div>
+  <p class="demo">Entran los viajes completos (peso neto, análisis y pila; los rechazados se pagan en $0) que aún no están en una liquidación, del ${esc(desde)} al ${esc(t)}. El valor usa el precio vigente cuando se hizo cada análisis. Al cerrar la liquidación, sus viajes quedan bloqueados: no se pueden cambiar pesos, origen ni análisis.${ok?'':' Solo el administrador o contabilidad pueden cerrar liquidaciones.'}</p></div>
   <div class="card anim"><h3>Liquidaciones cerradas</h3><div class="scroll"><table class="stack"><thead><tr><th>Número</th><th>Proveedor</th><th>Periodo</th><th class="num">Viajes</th><th class="num">Toneladas</th><th class="num">A pagar</th><th>Estado</th><th></th></tr></thead><tbody>
   ${LIQS.map(l=>`<tr><td><b>${esc(l.numero)}</b></td><td>${esc(P(l.proveedor_id).nombre)}</td><td>${esc(l.desde)} a ${esc(l.hasta)}</td><td class="num">${l.viajes}</td><td class="num">${fT(l.toneladas*1000)}</td><td class="num"><b>${fCOP(l.valor_neto)}</b></td>
    <td>${l.estado==='pagada'?`<span class="chip c-ok">Pagada ${esc(String(l.pagado_en||'').slice(0,10))}</span>`:'<span class="chip c-warn">Por pagar</span>'}</td>
@@ -382,7 +384,7 @@ async function vPagos(){
   </tbody></table></div></div>`;
 }
 function confirmarCierre(prov){
-  const t=hoy(),desde=pagoR==='hoy'?t:addDays(t,pagoR==='7'?-6:-29),vs=DB.viajes.filter(v=>v.prov===prov&&v.fecha>=desde&&v.fecha<=t&&v.lab&&v.ps!=null&&!v.liq);
+  const t=hoy(),desde=pagoR==='hoy'?t:addDays(t,pagoR==='7'?-6:-29),vs=DB.viajes.filter(v=>v.prov===prov&&porLiquidar(v,desde,t));
   const b=vs.reduce((s,v)=>s+valor(v).bruto,0),d=vs.reduce((s,v)=>s+valor(v).desc,0),kg=vs.reduce((s,v)=>s+neto(v),0);
   modal(`<h2>Cerrar liquidación</h2><dl class="kv"><dt>Proveedor</dt><dd>${esc(P(prov).nombre)}</dd><dt>Periodo</dt><dd>${esc(desde)} a ${esc(t)}</dd><dt>Viajes</dt><dd>${vs.length}</dd><dt>Toneladas</dt><dd>${fT(kg)}</dd><dt>Valor bruto</dt><dd>${fCOP(b)}</dd><dt>Descuento calidad</dt><dd>${fCOP(d)}</dd><dt>A pagar</dt><dd>${fCOP(b-d)}</dd></dl>
   <p class="mut" style="margin-top:12px">Después de cerrar, estos viajes no se podrán modificar y el valor queda fijo aunque cambien los precios.</p>

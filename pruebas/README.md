@@ -19,3 +19,8 @@ Los scripts esperan la App en `/home/claude/acopio-carbon` y escriben capturas e
 - `hornos_test.mjs`: salidas de pila, venta, cargue, deshorne, origen, anular, módulo apagado y encendido.
 - `galeria.mjs` + `informe.py` + `informe.tpl` + `acc.mjs`: capturas de todas las pantallas por rol y la página de informe.
 - `sql/`: base PostgreSQL local de prueba. `crear_bd_prueba.sh` crea la base `t26` con esquema, permisos v2.5, demo y v2.6 (necesita `sudo pg_ctlcluster 16 main start`). `permisos_v2_6.sql` prueba permisos por rol (cambiar el id del acopio en `t.ac`).
+
+## Día 2 (laboratorio, pagos y revisión de código)
+- `dia2_lab_pagos.mjs`: 11 viajes por la báscula (entrada y salida) y patio como admin; 10 análisis + 1 después de cambiar límite y regla como laboratorio (castigo a mano vs App, aviso al escribir, color del tipo, Datos sin precios); precio congelado (admin cambia el precio); contabilidad: menús, por liquidar solo completos, suma a mano vs liquidación, marcar pagada, gráfico por proveedor. La base del simulador pasa de un rol a otro con `window.__D0`.
+- `dia2_zona_horaria.mjs`: la App con el equipo en UTC muestra la hora de Colombia.
+- `sql/lab_pagos_dia2.sql`: lo mismo contra los triggers reales en la base local (`crear_bd_prueba.sh` antes; opcional `supabase/pagos_v2_7.sql`).

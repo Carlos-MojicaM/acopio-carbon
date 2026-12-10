@@ -38,3 +38,17 @@ begin
   perform set_config('acopio.liquidando', '0', true);
   return liq;
 end $$;
+
+-- ---------- Un viaje liquidado no cambia de pila ----------
+-- Si ya tenía pila, no se mueve a otra (su origen y el saldo de las pilas quedan fijos).
+-- Un rechazado liquidado sin pila sí puede recibir su primera pila (por ejemplo, la de térmico).
+create or replace function public.liquidado_sin_cambio_pila() returns trigger language plpgsql as $$
+begin
+  if current_setting('acopio.borrando', true) = '1' then return new; end if;
+  if old.liquidacion_id is not null and old.pila_id is not null and new.pila_id is distinct from old.pila_id then
+    raise exception 'El viaje % ya está liquidado: no se puede cambiar de pila', old.id;
+  end if;
+  return new;
+end $$;
+drop trigger if exists viajes_liquidado_pila on public.viajes;
+create trigger viajes_liquidado_pila before update of pila_id on public.viajes for each row execute function public.liquidado_sin_cambio_pila();

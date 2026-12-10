@@ -34,7 +34,8 @@
   // El servidor pone la fecha del viaje en hora de Colombia: (now() at time zone 'America/Bogota')::date
   const bogota=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Bogota'}).format(d);
   let cons={};
-  function nuevoViaje(o){const f=o.fecha||bogota(o.hora_entrada?new Date(o.hora_entrada):new Date()),ac=D.acopios.find(a=>a.id===o.acopio_id),k=ac.codigo+'-'+f.replace(/-/g,'');cons[k]=(cons[k]||0)+1;
+  function nuevoViaje(o){if(o.peso_salida_kg==null&&!o.__sinRegla){const ad=D.viajes.find(v=>v.acopio_id===o.acopio_id&&String(v.placa).toUpperCase()===String(o.placa).toUpperCase()&&v.peso_salida_kg==null);if(ad)err('El vehículo '+o.placa+' ya está adentro (viaje '+ad.id+'): registra primero su pesaje de salida')}
+const f=o.fecha||bogota(o.hora_entrada?new Date(o.hora_entrada):new Date()),ac=D.acopios.find(a=>a.id===o.acopio_id),k=ac.codigo+'-'+f.replace(/-/g,'');cons[k]=(cons[k]||0)+1;
     return Object.assign({id:k+'-'+String(cons[k]).padStart(3,'0'),fecha:f,hora_entrada:new Date().toISOString(),peso_salida_kg:null,pila_id:null,liquidacion_id:null,certificado_origen:null},o)}
   for(let i=1;i<=8;i++)D.hornos.push({id:'H'+i,acopio_id:'A1',nombre:'Batería '+i,capacidad_t:120,activo:true});
   // 30 días de viajes en A1
@@ -42,7 +43,7 @@
   for(let d=29;d>=0;d--){const n=d===0?18:14+Math.floor(r()*12);for(let i=0;i<n;i++){
     const h=d===0?6+(Math.max(ahora.getHours(),8)-6)*(i/n):6+r()*11,dt=new Date();dt.setDate(dt.getDate()-d);dt.setHours(Math.floor(h),Math.floor((h%1)*60),0,0);
     const ve=D.vehiculos[Math.floor(r()*7)],mi=D.minas.find(m=>m.id===ve.mina_id),tp=mi.tipo_defecto,carga=ve.clase==='Tractomula'?30000+r()*4000:16000+r()*3200;
-    const resta=n-i,hoyAbierto=d===0;const v=nuevoViaje({acopio_id:'A1',placa:ve.placa,proveedor_id:ve.proveedor_id,mina_id:mi.id,tipo_declarado:tp,peso_entrada_kg:Math.round((ve.tara_kg+carga)/10)*10,hora_entrada:dt.toISOString(),fecha:ymd(dt),certificado_origen:'CO-'+Math.floor(1e5+r()*9e5)});
+    const resta=n-i,hoyAbierto=d===0;const v=nuevoViaje({__sinRegla:1,acopio_id:'A1',placa:ve.placa,proveedor_id:ve.proveedor_id,mina_id:mi.id,tipo_declarado:tp,peso_entrada_kg:Math.round((ve.tara_kg+carga)/10)*10,hora_entrada:dt.toISOString(),fecha:ymd(dt),certificado_origen:'CO-'+Math.floor(1e5+r()*9e5)});
     if(!hoyAbierto||resta>3)v.peso_salida_kg=Math.round((ve.tara_kg+(r()*2-1)*80)/10)*10;
     D.viajes.push(v);
     if(!hoyAbierto||resta>5){const e=S('A1',tp),mid={BV:18,MV:26.5,AV:35,TE:36}[tp];const l={id:uid(),viaje_id:v.id,humedad:+(e.humedad_max-2.5+r()*3.2).toFixed(1),cenizas:+(e.cenizas_max-2.5+r()*3.6+(r()<.05?6:0)).toFixed(1),volatiles:+(mid+(r()*2-1)*3+(r()<.08?6:0)).toFixed(1),azufre:+(e.azufre_max-.3+r()*.4).toFixed(2),poder_calorifico:Math.round(7100+r()*700),fsi:Math.round(Math.max(0,e.fsi_min+r()*3-1))};evaluar(l,v);D.analisis_lab.push(l)}
@@ -60,7 +61,7 @@
   const recalc=cid=>{const c=D.cargues_horno.find(x=>x.id===cid);if(c)c.carbon_kg=D.salidas_pila.filter(s=>s.cargue_id===cid).reduce((a,s)=>a+s.kg,0)};
   function nuevaSalida(o){const row={id:uid(),fecha:new Date().toISOString(),creado_en:new Date().toISOString(),cargue_id:null,cliente:null,remision:null,placa:null,...o};
     if(!D.pilas.some(p=>p.id===row.pila_id&&p.acopio_id===row.acopio_id))err('La pila no pertenece a este acopio');
-    if(row.destino==='horno'){if(!row.cargue_id)err('destino_completo');if(!hornosAct(row.acopio_id))err('El módulo de hornos no está activo para esta empresa');const c=D.cargues_horno.find(x=>x.id===row.cargue_id);if(!c)err('El cargue no pertenece a este acopio');if(c.fin)err('Ese cargue ya fue deshornado')}
+    if(row.destino==='horno'){if(!row.cargue_id)err('destino_completo');if(!hornosAct(row.acopio_id))err('El módulo de hornos no está activo para esta empresa');const c=D.cargues_horno.find(x=>x.id===row.cargue_id);if(!c)err('El cargue no pertenece a este acopio');if(c.fin)err('Ese cargue ya fue deshornado');const h=D.hornos.find(x=>x.id===c.horno_id),ya=D.salidas_pila.filter(x=>x.cargue_id===c.id).reduce((a2,x)=>a2+x.kg,0);if(h&&ya+row.kg>h.capacidad_t*1000)err(h.nombre+' tiene capacidad de '+h.capacidad_t+' t: quedaría en '+((ya+row.kg)/1000).toFixed(1)+' t')}
     else if(!row.cliente||!String(row.cliente).trim())err('violates check constraint "destino_completo"');
     const vs=D.viajes.filter(v=>v.pila_id===row.pila_id&&netoV(v)!=null&&v.hora_entrada<=row.fecha).map(v=>({id:v.id,d:netoV(v)-consumido(v.id)})).filter(x=>x.d>0),tot=vs.reduce((a,x)=>a+x.d,0);
     if(tot<row.kg)err('La pila solo tiene '+(tot/1000).toFixed(1)+' t disponibles a esa hora');

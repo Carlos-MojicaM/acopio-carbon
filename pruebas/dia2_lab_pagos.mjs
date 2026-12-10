@@ -56,6 +56,10 @@ const pa=await page(1280,'rol=admin');const ids=[];
 await hash(pa,'#bascula');
 for(const [i,[pl]] of CASOS.entries()){
   await pa.click('[data-m="entrada"]').catch(()=>{});await pa.waitForTimeout(150);
+  // Regla v2.8: si el camión sigue adentro (viaje abierto del simulador), primero se registra su salida
+  for(const did of await pa.evaluate(pl=>window.__D.viajes.filter(v=>v.placa===pl&&v.peso_salida_kg==null).map(v=>v.id),pl)){
+    await pa.click('[data-m="salida"]');await pa.waitForTimeout(250);await pa.selectOption('#selSal',did).catch(()=>{});if(await esperar(pa,'#capS'))await pa.click('#capS');await pa.waitForTimeout(300);
+    await pa.click('[data-m="entrada"]');await pa.waitForTimeout(150)}
   await pa.fill('#inPl',pl);await pa.click('#btnPl');if(!await esperar(pa,'#capE')){ok(false,'Entrada '+pl+' no habilitó captura');continue}
   await pa.click('#capE');await pa.waitForTimeout(350);const id=await pa.$eval('#mbox .kv dd',d=>d.textContent);await pa.click('#mbox [data-close]');ids.push(id);
   await pa.click('[data-m="salida"]');await pa.waitForTimeout(250);await pa.selectOption('#selSal',id);

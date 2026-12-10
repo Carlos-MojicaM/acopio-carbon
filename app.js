@@ -261,7 +261,7 @@ function vBascula(){
   if(bState.modo==='entrada'&&bState.placa&&!ve)info=`<div class="block aviso">La placa ${esc(bState.placa)} no está registrada.</div><button class="dark" id="regV">Registrar vehículo nuevo</button>`;
   if(bState.modo==='entrada'&&ve){
     const p=P(ve.prov),minas=DB.minas.filter(m=>m.prov===p.id);if(!bState.mina)bState.mina=ve.mina||(minas[0]&&minas[0].id);const m=M(bState.mina);if(!bState.tipo||!m.tipos.includes(bState.tipo))bState.tipo=m.def||m.tipos[0];
-    const bl=bloqueo(p.id,m.id);
+    const bl=bloqueo(p.id,m.id),ad=dentro.find(v=>v.placa===ve.placa);if(ad)bl.push('el vehículo ya está adentro (viaje '+ad.id+', entró a las '+ad.hora+'). Registra primero su pesaje de salida');
     info=`<div class="veh"><span class="pla">${esc(ve.placa)}</span><span><b>${esc(p.nombre)}</b><span class="mut">${esc(ve.clase)}, tara ${fKg(ve.tara)}. Título ${esc(m.titulo)}, ${esc(m.municipio)}</span></span></div>
     <div class="campo"><label for="selMina">Mina de origen</label><select id="selMina">${minas.map(x=>`<option value="${x.id}" ${x.id===m.id?'selected':''}>${esc(x.nombre)} (${esc(x.municipio)})</option>`).join('')}</select></div>
     <div class="campo"><label id="lbTipo">Tipo de carbón declarado</label><div class="tipos" role="group" aria-labelledby="lbTipo">${m.tipos.map(id=>`<button data-tipo="${esc(id)}" class="${id===bState.tipo?'on':''}" aria-pressed="${id===bState.tipo}" title="${esc(T(id).nombre)}">${esc(id)}</button>`).join('')}</div><div class="mut" style="margin-top:6px">${esc(T(bState.tipo).nombre)}</div></div>
@@ -290,6 +290,7 @@ function identificar(pl){bState.placa=pl.toUpperCase().replace(/[^A-Z0-9]/g,'');
   if(ve){const carga=ve.clase==='Tractomula'?30000+rnd()*4000:16000+rnd()*3300;BasculaSimulada.subir(Math.round((ve.tara+carga)/10)*10)}vBascula()}
 async function crearViaje(){
   const ve=V(bState.placa),m=M(bState.mina);if(!ve||!Bascula.estable||Bascula.peso<=0||ocupado)return;
+  {const ad=DB.viajes.find(v=>v.placa===ve.placa&&v.ps==null);if(ad){toast('El vehículo '+ve.placa+' ya está adentro (viaje '+ad.id+'): registra primero su salida');return}}
   ocupado=true;const peso=Bascula.peso,cert=($('#inCert')||{}).value||null;
   try{
     const r=await q(sb.from('viajes').insert({acopio_id:ACID(),placa:ve.placa,proveedor_id:ve.prov,mina_id:m.id,tipo_declarado:bState.tipo,peso_entrada_kg:peso,certificado_origen:cert,origen_pesaje:'simulado'}).select('*, analisis_lab(*)').single());
@@ -413,7 +414,7 @@ async function verLiquidacion(id){
 
 /* ============ Datos por rol: cada rol llena lo suyo (igual que los permisos de Supabase v2.5) ============ */
 const DATOS={proveedores:['admin','gerente','contabilidad'],minas:['admin','gerente','contabilidad'],vehiculos:['admin','gerente','bascula'],
-  precios:['admin','gerente'],calidad:['admin','gerente','laboratorio'],reglas:['admin','gerente','laboratorio'],pilas:['admin','gerente','patio'],hornos:['admin','gerente','patio'],meta:['admin','gerente'],pruebas:['admin','gerente']};
+  precios:['admin','gerente'],calidad:['admin','gerente','laboratorio'],reglas:['admin','gerente','laboratorio'],pilas:['admin','gerente','patio'],hornos:['admin'],meta:['admin','gerente'],pruebas:['admin','gerente']};
 const ed=k=>(DATOS[k]||[]).includes(rolAc());
 function pendientes(){const r=[],tp=DB.tipos||[];
   if(ed('proveedores'))r.push(['fx-prov','Registrar al menos un proveedor con su RUCOM',DB.proveedores.length>0]);
@@ -545,6 +546,7 @@ async function guardarSalida(x){
   if(kg>saldoPila(pila)+1){toast('La pila solo tiene '+fT(saldoPila(pila)));return false}
   const fila={acopio_id:ACID(),pila_id:pila,kg,fecha,destino};let nuevo=null;
   if(destino==='horno'){let c=String(x.get('cargue')||'');if(!c){toast('Elige un cargue o un horno libre');return false}
+    {const cg=c.startsWith('nuevo:')?{horno:c.slice(6),kg:0}:(DB.cargues||[]).find(z=>z.id===c)||{},h=H(cg.horno);if(h.cap&&cg.kg+kg>h.cap*1000){toast(h.nombre+' tiene capacidad de '+h.cap.toLocaleString('es-CO')+' t: quedaría en '+fT(cg.kg+kg));return false}}
     if(c.startsWith('nuevo:')){nuevo=await q(sb.from('cargues_horno').insert({acopio_id:ACID(),horno_id:c.slice(6),inicio:fecha}).select().single());c=nuevo.id}fila.cargue_id=c}
   else{fila.cliente=String(x.get('cliente')||'').trim();fila.remision=String(x.get('remision')||'').trim()||null;fila.placa=String(x.get('placa')||'').toUpperCase().replace(/[^A-Z0-9]/g,'')||null;if(!fila.cliente){toast('Escribe el cliente');return false}}
   try{await q(sb.from('salidas_pila').insert(fila))}catch(e){if(nuevo)await sb.from('cargues_horno').delete().eq('id',nuevo.id);return false}
@@ -585,11 +587,12 @@ function formCargue(hornoId,cargueId){
    <button class="pri" style="margin-top:8px">${c?'Agregar a la mezcla':'Registrar cargue'}</button></form>`);
 }
 function totalCargue(){const f=$('#fCargue');if(!f)return;let s=0;f.querySelectorAll('.mx input').forEach(i=>s+=Number(i.value)||0);const h=H(f.horno.value),c=(DB.cargues||[]).find(x=>x.id===f.cargue.value),tot=s+(c?c.kg/1000:0);
-  $('#cgTot').innerHTML='Total: <b>'+tot.toLocaleString('es-CO',{minimumFractionDigits:1,maximumFractionDigits:1})+' t</b>'+(h.cap&&tot>h.cap?' <span class="chip c-warn">Pasa la capacidad del horno</span>':'')}
+  $('#cgTot').innerHTML='Total: <b>'+tot.toLocaleString('es-CO',{minimumFractionDigits:1,maximumFractionDigits:1})+' t</b>'+(h.cap&&tot>h.cap?' <span class="chip c-bad">No cabe: pasa la capacidad del horno</span>':'')}
 async function guardarCargue(x){
   const horno=String(x.get('horno')),fecha=deBog(String(x.get('fecha'))).toISOString(),filas=[];let cid=String(x.get('cargue')||''),nuevo=null;
   for(const[k,v]of x.entries())if(k.startsWith('p_')&&Number(v)>0){const kg=Math.round(Number(v)*1000),pid=k.slice(2);if(kg>saldoPila(pid)+1){toast(PI(pid).nombre+' solo tiene '+fT(saldoPila(pid)));return false}filas.push({acopio_id:ACID(),pila_id:pid,kg,fecha,destino:'horno'})}
   if(!filas.length){toast('Escribe las toneladas de al menos una pila');return false}
+  {const h=H(horno),ya=cid?((DB.cargues||[]).find(z=>z.id===cid)||{kg:0}).kg:0,tot=ya+filas.reduce((a,f)=>a+f.kg,0);if(h.cap&&tot>h.cap*1000){toast(h.nombre+' tiene capacidad de '+h.cap.toLocaleString('es-CO')+' t: quedaría en '+fT(tot));return false}}
   if(!cid){const hum=x.get('hum');nuevo=await q(sb.from('cargues_horno').insert({acopio_id:ACID(),horno_id:horno,inicio:fecha,humedad_mezcla:hum===''||hum==null?null:Number(hum)}).select().single());cid=nuevo.id}
   try{await q(sb.from('salidas_pila').insert(filas.map(f=>({...f,cargue_id:cid}))))}catch(e){if(nuevo)await sb.from('cargues_horno').delete().eq('id',nuevo.id);return false}
   await cargarPatio();cerrar();const c=DB.cargues.find(z=>z.id===cid);toast((nuevo?'Cargue '+(c?c.numero:'')+' registrado':'Carbón agregado')+': '+fT(filas.reduce((s,f)=>s+f.kg,0)));return true}
@@ -641,7 +644,7 @@ async function demoSalidas(){
     if(totC>=20000&&fr.length){const nC=Math.min(fr.length,Math.max(1,Math.ceil(totC/(fr[0].cap*1000*.95))));
       for(let i=0;i<nC;i++){const h=fr[i],ini=new Date(base+i*40*60000).toISOString(),meta=Math.min(totC/nC,h.cap*1000);let c=null;
         try{c=await crudo(sb.from('cargues_horno').insert({acopio_id:ACID(),horno_id:h.id,inicio:ini,humedad_mezcla:+(7+rnd()*2).toFixed(1)}).select().single());
-          const sal=coq.map(p=>({acopio_id:ACID(),pila_id:p.id,kg:Math.round((ent[p.id]||0)/sumE*meta),fecha:ini,destino:'horno',cargue_id:c.id})).filter(x=>x.kg>500);
+          const sal=coq.map(p=>({acopio_id:ACID(),pila_id:p.id,kg:Math.floor((ent[p.id]||0)/sumE*meta),fecha:ini,destino:'horno',cargue_id:c.id})).filter(x=>x.kg>500);
           await crudo(sb.from('salidas_pila').insert(sal));n+=sal.length;const kg=sal.reduce((s,x)=>s+x.kg,0),fn=new Date(ini).getTime()+(46+rnd()*5)*36e5;libre[h.id]=fn;
           if(fn<Date.now())await crudo(sb.from('cargues_horno').update({fin:new Date(fn).toISOString(),coque_kg:Math.round(kg*(.7+rnd()*.06)),
             coque_cenizas:+(11+rnd()*2.5).toFixed(2),coque_volatiles:+(.8+rnd()*.7).toFixed(2),coque_azufre:+(.6+rnd()*.25).toFixed(2),coque_humedad:+(2+rnd()*3).toFixed(1),coque_csr:+(56+rnd()*10).toFixed(1),coque_cri:+(24+rnd()*8).toFixed(1)}).eq('id',c.id))}
@@ -753,19 +756,22 @@ async function demoAlDia(){
     // 1. Días pasados sin viajes (últimos 30): jornada completa de 6 a 18 h
     for(let k=29;k>=1;k--){const f=addDays(t,-k);if(DB.viajes.some(v=>v.fecha===f))continue;
       const n=14+Math.floor(rnd()*12);Array.from({length:n},()=>6+rnd()*12).sort((a,b)=>a-b).forEach(h=>items.push(filaSimulada(pick(ok),f,h,{salida:true,lab:true,pila:true})))}
-    // 2. Hoy: los viajes que ya deberían haber llegado a esta hora
-    const ahora=horaDec(),avance=Math.min(1,Math.max(0,(ahora-6)/12)),meta=16+(+t.slice(8)%3)*4,
-      deHoy=DB.viajes.filter(v=>v.fecha===t),esperados=Math.round(meta*avance),faltan=Math.max(0,esperados-deHoy.length);
-    if(faltan){const desde=Math.max(6,...deHoy.map(v=>{const[a,b]=v.hora.split(':').map(Number);return a+b/60})),hasta=Math.max(desde+.1,Math.min(ahora,18));
-      Array.from({length:faltan},()=>desde+rnd()*(hasta-desde)).sort((a,b)=>a-b).forEach((h,i)=>{const resta=faltan-i,edad=ahora-h;
-        items.push(filaSimulada(pick(ok),t,h,{pila:edad>.5&&resta>3,lab:edad>1&&resta>4,salida:edad>.75&&resta>2}))})}
-    nuevos=await insertarSimulados(items);
+    // Camiones adentro (sin pesaje de salida): no pueden volver a entrar hasta salir
+    const deHoy=DB.viajes.filter(v=>v.fecha===t),ahora=horaDec();
+    const adentro=new Set(DB.viajes.filter(v=>v.ps==null).map(v=>v.placa));
     // 3. Completar los viajes de hoy que ya llevan rato en el acopio
     for(const v of deHoy){const[a,b]=v.hora.split(':').map(Number),edad=ahora-(a+b/60),ve=V(v.placa)||{tara:12000};
       const up={};if(!v.pila&&edad>.6)up.pila_id=(DB.pilas.find(p=>p.tipo===(v.lab?(v.lab.sem==='R'?'TE':v.lab.tipoReal):v.tipoDecl))||DB.pilas[0]).id;
-      if(v.ps==null&&edad>1.2){up.peso_salida_kg=Math.round((ve.tara+(rnd()*2-1)*90)/10)*10;up.hora_salida=new Date().toISOString()}
+      if(v.ps==null&&edad>1.2){adentro.delete(v.placa);up.peso_salida_kg=Math.round((ve.tara+(rnd()*2-1)*90)/10)*10;up.hora_salida=new Date().toISOString()}
       if(Object.keys(up).length){await q(sb.from('viajes').update(up).eq('id',v.id));completados++}
       if(!v.lab&&edad>1.5){const l=labSimulado(v.tipoDecl);await q(sb.from('analisis_lab').insert({viaje_id:v.id,humedad:l.hum,cenizas:l.cen,volatiles:l.mv,azufre:l.az,poder_calorifico:l.pc,fsi:l.fsi}));completados++}}
+    // 2. Hoy: los viajes que ya deberían haber llegado a esta hora
+    const avance=Math.min(1,Math.max(0,(ahora-6)/12)),meta=16+(+t.slice(8)%3)*4,
+      esperados=Math.round(meta*avance),faltan=Math.max(0,esperados-deHoy.length);
+    if(faltan){const desde=Math.max(6,...deHoy.map(v=>{const[a,b]=v.hora.split(':').map(Number);return a+b/60})),hasta=Math.max(desde+.1,Math.min(ahora,18));
+      Array.from({length:faltan},()=>desde+rnd()*(hasta-desde)).sort((a,b)=>a-b).forEach((h,i)=>{const resta=faltan-i,edad=ahora-h;
+        const et={pila:edad>.5&&resta>3,lab:edad>1&&resta>4,salida:edad>.75&&resta>2},lib=et.salida?ok:ok.filter(v=>!adentro.has(v.placa));if(!lib.length)return;const ve=pick(lib);if(!et.salida)adentro.add(ve.placa);items.push(filaSimulada(ve,t,h,et))})}
+    nuevos=await insertarSimulados(items);
     if(nuevos||completados){await cargarViajes();toast('Demo al día: '+nuevos+' viajes nuevos'+(completados?', '+completados+' etapas completadas':''))}
   }catch(e){}finally{ocupado=false}
   if(nuevos||completados)render();
@@ -778,7 +784,7 @@ async function simularDia(n){
     const ahora=new Date(),fin=Math.max(ahora.getHours()+ahora.getMinutes()/60,7),horas=Array.from({length:n},()=>6+rnd()*(fin-6)).sort((a,b)=>a-b);
     const filas=[],labs=[];
     horas.forEach((h,i)=>{
-      const v=pick(ok),m=M(v.mina),decl=rnd()<.8&&m.def?m.def:pick(m.tipos),real=rnd()<.9?decl:pick(['BV','MV','AV','TE']);
+      const resta0=n-i,libres=resta0>1?ok:ok.filter(x=>!DB.viajes.some(y=>y.placa===x.placa&&y.ps==null)&&!filas.some(y=>y.placa===x.placa&&y.peso_salida_kg==null)),v=pick(libres.length?libres:ok),m=M(v.mina),decl=rnd()<.8&&m.def?m.def:pick(m.tipos),real=rnd()<.9?decl:pick(['BV','MV','AV','TE']);
       const carga=v.clase==='Tractomula'?30000+rnd()*4200:16200+rnd()*3200,pe=Math.round((v.tara+carga)/10)*10,ps=Math.round((v.tara+(rnd()*2-1)*90)/10)*10;
       const d=new Date();d.setHours(Math.floor(h),Math.floor((h%1)*60),0,0);const resta=n-i,lab=labSimulado(real),ev=evaluar(lab);
       const conSalida=resta>1,conLab=resta>3,conPila=resta>4;

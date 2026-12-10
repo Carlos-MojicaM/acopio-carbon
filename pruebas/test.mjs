@@ -34,7 +34,10 @@ if(modo==='func'){const q='rol=admin';const p=await page(390,q);const ok=[];
  await p.click('[data-r="7"]');await p.waitForTimeout(300);ok.push('7 días '+await p.textContent('h1'));
  await p.click('#btnWa');await p.waitForTimeout(150);ok.push('whatsapp '+(await p.textContent('#mbox h2')));await p.keyboard.press('Escape');
  // Báscula entrada
- await go(p,q,'bascula');await p.fill('#inPl','tsk412');await p.click('#btnPl');await p.waitForTimeout(3000);
+ await go(p,q,'bascula');const libre=await p.evaluate(()=>{const D=window.__D,bad=['LNZ812','GHP317'];return(D.vehiculos.find(v=>v.acopio_id==='A1'&&!bad.includes(v.placa)&&!D.viajes.some(x=>x.placa===v.placa&&x.peso_salida_kg==null))||{placa:'TSK412'}).placa});
+ const adentro=await p.evaluate(()=>{const D=window.__D;const v=D.viajes.find(x=>x.acopio_id==='A1'&&x.peso_salida_kg==null);return v&&v.placa});
+ if(adentro){await p.fill('#inPl',adentro);await p.click('#btnPl');await p.waitForTimeout(2500);ok.push('camión adentro bloqueado: '+(await p.$eval('#capE',b=>b.disabled))+' | '+((await p.$$eval('.block:not(.aviso)',x=>x.map(e=>e.textContent).join(' '))).slice(0,60)))}
+ await p.fill('#inPl',libre);await p.click('#btnPl');await p.waitForTimeout(3000);
  const dis=await p.$eval('#capE',b=>b.disabled);ok.push('capE habilitado '+!dis);await p.click('#capE');await p.waitForTimeout(400);ok.push('viaje: '+await p.textContent('#mbox h2'));await p.click('#mbox [data-close]');
  await p.click('[data-m="salida"]');await p.waitForTimeout(200);const sv=await p.$$eval('#selSal option',x=>x[1].value);await p.selectOption('#selSal',sv);await p.waitForTimeout(3000);
  await p.click('#capS');await p.waitForTimeout(400);ok.push('salida toast '+await p.textContent('.toast'));

@@ -28,11 +28,25 @@ if(modo==='A'||modo==='todo'){
  const menu=await p.$$eval('#tabs a',x=>x.map(a=>a.textContent.trim()));ok(menu.join(',')==='Báscula,Datos','Menú de báscula = Báscula,Datos ('+menu+')');
  const antes=await D(p,()=>__D.viajes.length);
  const placas=['TSK412','SXT220','BXK301','UAB560','WDE781','WDE233','TSK412','SXT220','BXK301','UAB560','WDE781','WDE233','TSK412','SXT220'];
- const creados=[];
+ const creados=[],hechos=new Set();let sumaNeto=0;
+ // Pesaje de salida de un viaje desde la pantalla de Báscula (regla v2.8: un camión adentro no vuelve a entrar sin salir)
+ async function salidaDe(id,contar){
+  await p.click('[data-m="salida"]');await p.waitForTimeout(250);
+  const opts=await p.$$eval('#selSal option',x=>x.map(o=>o.value));
+  if(!opts.includes(id)){ok(false,'Salida '+id+': no aparece en la lista de camiones adentro ('+opts.length+' opciones)')}
+  else{await p.selectOption('#selSal',id);if(!await esperar(p,'#capS'))ok(false,'Salida '+id+': no habilitó captura');else{
+   const peso=await p.evaluate(()=>+document.querySelector('#peso').textContent.replace(/\./g,''));
+   await p.click('#capS');await p.waitForTimeout(300);const t=await p.textContent('.toast');
+   const v=await D(p,id=>__D.viajes.find(v=>v.id===id),id),tara=await D(p,pl=>__D.vehiculos.find(x=>x.placa===pl).tara_kg,v.placa);
+   const neto=v.peso_entrada_kg-v.peso_salida_kg,toastKg=+(t.match(/([\d.]+) kg/)||[0,'0'])[1].replace(/\./g,'');
+   if(contar){sumaNeto+=neto;hechos.add(id);ok(v.peso_salida_kg===peso&&toastKg===neto&&Math.abs(peso-tara)<=80,`Salida ${id}: entrada ${v.peso_entrada_kg} − salida ${peso} = ${neto} kg (aviso ${toastKg}; tara ${tara})`)}}}
+  await p.click('[data-m="entrada"]');await p.waitForTimeout(200);
+ }
  for(const [i,pl] of placas.entries()){
   // Un camión que sigue adentro no debería poder entrar otra vez: se cierra su salida antes de repetir la placa.
   const dentro=await D(p,pl=>__D.viajes.filter(v=>v.placa===pl&&v.peso_salida_kg==null).map(v=>v.id),pl);
-  if(dentro.length&&i<6)R.push('INFO '+pl+' ya tenía '+dentro.length+' viaje(s) adentro del simulador');
+  if(dentro.length&&i<6)R.push('INFO '+pl+' ya tenía '+dentro.length+' viaje(s) adentro del simulador: se registra su salida antes de volver a entrar');
+  for(const did of dentro)await salidaDe(did,creados.includes(did));
   await p.fill('#inPl',pl.toLowerCase());await p.click('#btnPl');
   const en=await esperar(p,'#capE');if(!en){ok(false,'Entrada '+pl+': el botón de captura nunca se habilitó');continue}
   const peso=await p.evaluate(()=>+document.querySelector('#peso').textContent.replace(/\./g,''));
@@ -53,19 +67,10 @@ if(modo==='A'||modo==='todo'){
  ok(creados.length===15&&(await D(p,()=>__D.viajes.length))-antes===15,'15 viajes nuevos en la base ('+creados.length+')');
  // Doble entrada de un camión que ya está adentro
  await p.fill('#inPl','TSK412');await p.click('#btnPl');const dob=await esperar(p,'#capE',5000);
- R.push('INFO TSK412 con viaje abierto: '+(dob?'la App DEJA crear otra entrada (no avisa que ya está adentro)':'la App bloquea la doble entrada'));
+ ok(!dob&&/ya está adentro/.test((await p.$$eval('.block:not(.aviso)',x=>x.map(e=>e.textContent).join(' ')))),'TSK412 adentro: la App bloquea la doble entrada (regla v2.8)');
  await p.click('#simBaj');
  // Salidas
- await p.click('[data-m="salida"]');await p.waitForTimeout(300);let sumaNeto=0;
- for(const id of creados){
-  const opts=await p.$$eval('#selSal option',x=>x.map(o=>o.value));if(!opts.includes(id)){ok(false,'Salida '+id+': no aparece en la lista de camiones adentro ('+opts.length+' opciones)');continue}
-  await p.selectOption('#selSal',id);if(!await esperar(p,'#capS')){ok(false,'Salida '+id+': no habilitó captura');continue}
-  const peso=await p.evaluate(()=>+document.querySelector('#peso').textContent.replace(/\./g,''));
-  await p.click('#capS');await p.waitForTimeout(300);const t=await p.textContent('.toast');
-  const v=await D(p,id=>__D.viajes.find(v=>v.id===id),id),tara=await D(p,pl=>__D.vehiculos.find(x=>x.placa===pl).tara_kg,v.placa);
-  const neto=v.peso_entrada_kg-v.peso_salida_kg,toastKg=+(t.match(/([\d.]+) kg/)||[0,'0'])[1].replace(/\./g,'');
-  sumaNeto+=neto;ok(v.peso_salida_kg===peso&&toastKg===neto&&Math.abs(peso-tara)<=80,`Salida ${id}: entrada ${v.peso_entrada_kg} − salida ${peso} = ${neto} kg (aviso ${toastKg}; tara ${tara})`);
- }
+ for(const id of creados.filter(x=>!hechos.has(x)))await salidaDe(id,true);
  R.push('INFO Neto total de los 15 viajes: '+sumaNeto+' kg = '+(sumaNeto/1000).toFixed(1)+' t');
  // Lista de "dentro" vacía para los 15
  const quedan=await D(p,ids=>__D.viajes.filter(v=>ids.includes(v.id)&&v.peso_salida_kg==null).length,creados);ok(quedan===0,'Ningún viaje del día 1 quedó adentro');
@@ -144,7 +149,8 @@ if(modo==='B'||modo==='todo'){
  const cg2=await D(p,id=>__D.cargues_horno.find(c=>c.id===id).carbon_kg,cg.id);ok(cg2===77500,'Salida a horno 2 (agregar carbón): el cargue sube a '+cg2+' kg');
  // Agregar más allá de la capacidad del horno (120 t)
  await p.click(`[data-agregar="${cg.id}"]`);await p.waitForTimeout(300);await p.fill(`#fCargue input[name="${dos[0].n}"]`,'50');await p.waitForTimeout(150);
- R.push('INFO Agregar 50 t a un cargue de 77,5 t en horno de 120 t: '+(await p.textContent('#cgTot'))+' → la App solo avisa, no impide');await p.keyboard.press('Escape');
+ const aviso=await p.textContent('#cgTot');await p.click('#fCargue button.pri');await p.waitForTimeout(600);const t3=await p.textContent('.toast');const cg3=await D(p,id=>__D.cargues_horno.find(c=>c.id===id).carbon_kg,cg.id);
+ ok(cg3===77500&&/capacidad/.test(t3),'Agregar 50 t a un cargue de 77,5 t en horno de 120 t: la App lo impide (regla v2.8). Aviso: '+aviso+' | '+t3);await p.keyboard.press('Escape');
  await shot(p,'B4_hornos_390',true);
  const big=await page(1280,'rol=patio');await hash(big,'#hornos');await shot(big,'B5_hornos_1280');await big.close();
  // 7. Origen: cada salida y cada pila

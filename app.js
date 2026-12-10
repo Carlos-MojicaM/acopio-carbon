@@ -337,10 +337,11 @@ function vLab(){
   ${hechos.length?`<div class="card anim" style="margin-top:14px"><h3>Analizadas hoy (${hechos.length})</h3>${hechos.slice().reverse().slice(0,6).map(x=>vjFila(x,true)).join('')}</div>`:''}`;
   revisarLab();
 }
-function revisarLab(){const f=$('#fL'),v=labSel&&DB.viajes.find(x=>x.id===labSel);if(!f||!v)return;const sp=T(v.tipoDecl).spec,g=k=>{const x=$('#l_'+k).value;return x===''?null:Number(x)};
+function revisarLab(){const f=$('#fL'),v=labSel&&DB.viajes.find(x=>x.id===labSel);if(!f||!v)return;const g=k=>{const x=$('#l_'+k).value;return x===''?null:Number(x)};
+  const tr=g('mv')!=null&&g('fsi')!=null?clasificar({mv:g('mv'),fsi:g('fsi')}):v.tipoDecl,sp=T(tr).spec,nota=tr!==v.tipoDecl?' Según el análisis es '+T(tr).nombre+' (se declaró '+T(v.tipoDecl).nombre+').':'';
   const malos=[];[['hum',sp.hum,1,'humedad'],['cen',sp.cen,1,'cenizas'],['az',sp.az,1,'azufre'],['fsi',sp.fsi,0,'FSI']].forEach(([k,l,mayor,n])=>{const x=g(k),bad=x!=null&&l&&(mayor?x>l:x<l);f.querySelector('[data-k="'+k+'"]').classList.toggle('fuera',!!bad);if(bad)malos.push(n)});
   const p=$('#labPrev'),lleno=['hum','cen','mv','az'].every(k=>g(k)!=null);
-  p.className='prev '+(!lleno?'':malos.length?'warn':'ok');p.innerHTML=!lleno?'':malos.length?svg('warn')+'<span>Fuera de especificación: '+esc(malos.join(', '))+'. Puede tener castigo o rechazo.</span>':svg('chk')+'<span>Dentro de la especificación de '+esc(v.tipoDecl)+'.</span>'}
+  p.className='prev '+(!lleno?'':malos.length?'warn':'ok');p.innerHTML=!lleno?'':malos.length?svg('warn')+'<span>Fuera de especificación de '+esc(tr)+': '+esc(malos.join(', '))+'. Puede tener castigo o rechazo.'+esc(nota)+'</span>':svg('chk')+'<span>Dentro de la especificación de '+esc(tr)+'.'+esc(nota)+'</span>'}
 async function guardarLab(e){
   e.preventDefault();const v=DB.viajes.find(x=>x.id===labSel);if(!v||ocupado)return;const f=new FormData(e.target),n=k=>{const x=f.get(k);return x===''?null:Number(x)};
   ocupado=true;
@@ -1075,7 +1076,7 @@ document.addEventListener('change',async e=>{
     else if(t.id==='inMeta'){const v=Math.max(1,Number(t.value)||1);await q(sb.from('configuracion').upsert({acopio_id:ACID(),clave:'meta_diaria_t',valor:v}));DB.meta=v;toast('Meta guardada')}
   }catch(err){}
 });
-document.addEventListener('input',e=>{if(e.target.closest&&e.target.closest('#fCargue'))totalCargue()});
+document.addEventListener('input',e=>{if(!e.target.closest)return;if(e.target.closest('#fCargue'))totalCargue();else if(e.target.closest('#fL'))revisarLab()});
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('section[data-amp]')){e.preventDefault();ampliar(e.target.dataset.amp);return}if(e.key==='Enter'&&e.target.id==='inPl'){e.preventDefault();identificar(e.target.value)}if(e.key==='Escape')cerrar()});
 document.addEventListener('submit',async e=>{
   const f=e.target;e.preventDefault();if(ocupado)return;

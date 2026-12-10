@@ -68,9 +68,11 @@ function suscribir(){
   canal=sb.channel('acopio-'+ACID()).on('postgres_changes',{event:'*',table:'viajes',...f},onCambio).on('postgres_changes',{event:'*',table:'analisis_lab',...f},onCambio).on('postgres_changes',{event:'*',table:'salidas_pila',...f},onCambio).on('postgres_changes',{event:'*',table:'cargues_horno',...f},onCambio).subscribe();
 }
 
-/* ============ Reglas de calidad (copia de las del servidor, solo para sugerir; el servidor decide) ============ */
+/* ============ Reglas de calidad (copia de las del servidor con las reglas de Datos, solo para sugerir; el servidor decide) ============ */
 function clasificar(l){if(l.fsi<3)return'TE';if(l.mv<22)return'BV';if(l.mv<31)return'MV';return'AV'}
-function evaluar(l){const tr=clasificar(l),s=T(tr).spec;let c=0;if(l.hum>s.hum)c+=(l.hum-s.hum);if(l.cen>s.cen)c+=(l.cen-s.cen)*2;if(l.az>s.az)c+=(l.az-s.az)*20;if(s.fsi>0&&l.fsi<s.fsi)c+=(s.fsi-l.fsi)*3;c=Math.min(40,c);const rech=l.cen>s.cen+5||l.az>s.az+.6;return{tipoReal:tr,sem:rech?'R':c>0?'A':'V'}}
+function evaluar(l){const tr=clasificar(l),s=T(tr).spec,r=DB.reglas||{},n=(k,d)=>r[k]!=null&&r[k]!==''?Number(r[k]):d;let c=0;
+  if(l.hum>s.hum)c+=(l.hum-s.hum)*n('castigo_humedad_por_punto',1);if(l.cen>s.cen)c+=(l.cen-s.cen)*n('castigo_cenizas_por_punto',2);if(l.az>s.az)c+=(l.az-s.az)*10*n('castigo_azufre_por_decima',2);if(s.fsi>0&&l.fsi<s.fsi)c+=(s.fsi-l.fsi)*n('castigo_fsi_por_punto',3);
+  c=Math.min(n('castigo_maximo',40),c);const rech=l.cen>s.cen+n('rechazo_cenizas_sobre_max',5)||l.az>s.az+n('rechazo_azufre_sobre_max',.6);return{tipoReal:tr,sem:rech?'R':c>0?'A':'V'}}
 function labSimulado(tipoId){
   const s=T(tipoId).spec,mid=(s.mv[0]+s.mv[1])/2,w=(s.mv[1]-s.mv[0])/2;
   const l={hum:+(s.hum-2.5+rnd()*3.2).toFixed(1),cen:+(s.cen-2.5+rnd()*3.6).toFixed(1),mv:+(mid+(rnd()*2-1)*w*.8).toFixed(1),az:+(s.az-.3+rnd()*.4).toFixed(2),pc:Math.round(7100+rnd()*700),fsi:tipoId==='TE'?Math.round(rnd()*2):Math.max(0,Math.min(9,Math.round(s.fsi+rnd()*3-1)))};

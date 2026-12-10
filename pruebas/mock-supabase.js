@@ -24,11 +24,17 @@
   [['TSK412',0,12400,'Doble troque'],['SXT220',0,15600,'Tractomula'],['BXK301',1,12300,'Doble troque'],['UAB560',2,12550,'Doble troque'],['GHP317',3,12450,'Doble troque'],['WDE781',4,15800,'Tractomula'],['WDE233',4,12700,'Doble troque'],['LNZ812',5,12350,'Doble troque']]
     .forEach(([pl,m,ta,cl])=>D.vehiculos.push({acopio_id:'A1',placa:pl,proveedor_id:D.minas[m].proveedor_id,mina_id:D.minas[m].id,tara_kg:ta,clase:cl}));
   const S=(a,t)=>D.especificaciones.find(e=>e.acopio_id===a&&e.tipo_id===t);
-  function evaluar(row,v){const s=S(v.acopio_id,'MV');const tr=row.fsi<3?'TE':row.volatiles<22?'BV':row.volatiles<31?'MV':'AV',e=S(v.acopio_id,tr);let c=0;
-    if(row.humedad>e.humedad_max)c+=row.humedad-e.humedad_max;if(row.cenizas>e.cenizas_max)c+=(row.cenizas-e.cenizas_max)*2;if(row.azufre>e.azufre_max)c+=(row.azufre-e.azufre_max)*20;if(e.fsi_min>0&&row.fsi<e.fsi_min)c+=(e.fsi_min-row.fsi)*3;c=Math.min(40,c);
-    const R=row.cenizas>e.cenizas_max+5||row.azufre>e.azufre_max+.6;Object.assign(row,{tipo_real:tr,castigo_pct:R?100:+c.toFixed(1),semaforo:R?'R':c>0?'A':'V',precio_ton:e.precio_ton,acopio_id:v.acopio_id})}
+  // Igual que evaluar_analisis() del servidor: límites de "especificaciones" y reglas de "configuracion" (reglas_calidad) vigentes al analizar.
+  function evaluar(row,v){const tr=row.fsi<3?'TE':row.volatiles<22?'BV':row.volatiles<31?'MV':'AV',e=S(v.acopio_id,tr);
+    const rg=(D.configuracion.find(c=>c.acopio_id===v.acopio_id&&c.clave==='reglas_calidad')||{}).valor||{},n=k=>Number(rg[k]);let c=0;
+    if(row.humedad>e.humedad_max)c+=(row.humedad-e.humedad_max)*n('castigo_humedad_por_punto');if(row.cenizas>e.cenizas_max)c+=(row.cenizas-e.cenizas_max)*n('castigo_cenizas_por_punto');
+    if(row.azufre>e.azufre_max)c+=(row.azufre-e.azufre_max)*10*n('castigo_azufre_por_decima');if(e.fsi_min>0&&row.fsi<e.fsi_min)c+=(e.fsi_min-row.fsi)*n('castigo_fsi_por_punto');c=Math.min(n('castigo_maximo'),c);
+    const R=row.cenizas>e.cenizas_max+n('rechazo_cenizas_sobre_max')||row.azufre>e.azufre_max+n('rechazo_azufre_sobre_max');
+    Object.assign(row,{tipo_real:tr,castigo_pct:R?100:Math.round(c*100)/100,semaforo:R?'R':c>0?'A':'V',precio_ton:Number(e.precio_ton),acopio_id:v.acopio_id})}
+  // El servidor pone la fecha del viaje en hora de Colombia: (now() at time zone 'America/Bogota')::date
+  const bogota=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Bogota'}).format(d);
   let cons={};
-  function nuevoViaje(o){const f=o.fecha||(o.hora_entrada?ymd(new Date(o.hora_entrada)):hoy),ac=D.acopios.find(a=>a.id===o.acopio_id),k=ac.codigo+'-'+f.replace(/-/g,'');cons[k]=(cons[k]||0)+1;
+  function nuevoViaje(o){const f=o.fecha||bogota(o.hora_entrada?new Date(o.hora_entrada):new Date()),ac=D.acopios.find(a=>a.id===o.acopio_id),k=ac.codigo+'-'+f.replace(/-/g,'');cons[k]=(cons[k]||0)+1;
     return Object.assign({id:k+'-'+String(cons[k]).padStart(3,'0'),fecha:f,hora_entrada:new Date().toISOString(),peso_salida_kg:null,pila_id:null,liquidacion_id:null,certificado_origen:null},o)}
   for(let i=1;i<=8;i++)D.hornos.push({id:'H'+i,acopio_id:'A1',nombre:'Batería '+i,capacidad_t:120,activo:true});
   // 30 días de viajes en A1
@@ -45,7 +51,7 @@
   // liquidaciones: viajes de hace 10+ días por proveedor
   ['P0','P2','P3'].forEach((pv,i)=>{const vs=D.viajes.filter(v=>v.proveedor_id===pv&&v.fecha<=add(-10)&&v.peso_salida_kg!=null&&D.analisis_lab.some(a=>a.viaje_id===v.id));const id='L'+i;let kg=0,b=0,dd=0;
     vs.forEach(v=>{const a=D.analisis_lab.find(x=>x.viaje_id===v.id),n=v.peso_entrada_kg-v.peso_salida_kg;kg+=n;const x=n/1000*a.precio_ton;b+=x;dd+=x*Math.min(100,a.castigo_pct)/100;v.liquidacion_id=id});
-    D.liquidaciones.push({id,acopio_id:'A1',proveedor_id:pv,numero:'LIQ-SAM01-'+String(i+1).padStart(4,'0'),desde:add(-29),hasta:add(-10),viajes:vs.length,toneladas:kg/1000,valor_bruto:b,descuento:dd,valor_neto:b-dd,estado:i===0?'pagada':'cerrada',pagado_en:i===0?add(-3)+'T10:00:00':null,creado_en:add(-8)+'T09:30:00'})});
+    D.liquidaciones.push({id,acopio_id:'A1',proveedor_id:pv,numero:'LIQ-SAM01-'+String(i+1).padStart(4,'0'),desde:add(-29),hasta:add(-10),viajes:vs.length,toneladas:Math.round(kg)/1000,valor_bruto:Math.round(b*100)/100,descuento:Math.round(dd*100)/100,valor_neto:Math.round((b-dd)*100)/100,estado:i===0?'pagada':'cerrada',pagado_en:i===0?add(-3)+'T10:00:00':null,creado_en:add(-8)+'T09:30:00'})});
 
   const err=m=>{const e=new Error(m);e.mock=1;throw e};
   const netoV=v=>v.peso_salida_kg!=null?v.peso_entrada_kg-v.peso_salida_kg:null;
@@ -97,9 +103,9 @@
     then(ok,ko){return Promise.resolve().then(()=>this.run()).then(ok,ko)}}
   const sesion={user:{id:'U1',email:'carlos@demo.co'}};let logueado=P.get('login')!=='1';
   const rpc=(n,a)=>{let data=null;
-    if(n==='cerrar_liquidacion'){const vs=D.viajes.filter(v=>v.acopio_id===a.ac&&v.proveedor_id===a.prov&&v.fecha>=a.p_desde&&v.fecha<=a.p_hasta&&v.peso_salida_kg!=null&&!v.liquidacion_id&&D.analisis_lab.some(x=>x.viaje_id===v.id));
+    if(n==='cerrar_liquidacion'){const vs=D.viajes.filter(v=>v.acopio_id===a.ac&&v.proveedor_id===a.prov&&v.fecha>=a.p_desde&&v.fecha<=a.p_hasta&&v.peso_salida_kg!=null&&!v.liquidacion_id&&D.analisis_lab.some(x=>x.viaje_id===v.id&&(v.pila_id||x.semaforo==='R')));
       const id=uid();let kg=0,b=0,dd=0;vs.forEach(v=>{const l=D.analisis_lab.find(x=>x.viaje_id===v.id),n=v.peso_entrada_kg-v.peso_salida_kg;kg+=n;const x=n/1000*l.precio_ton;b+=x;dd+=x*Math.min(100,l.castigo_pct)/100;v.liquidacion_id=id});
-      D.liquidaciones.unshift({id,acopio_id:a.ac,proveedor_id:a.prov,numero:'LIQ-SAM01-'+String(D.liquidaciones.length+1).padStart(4,'0'),desde:a.p_desde,hasta:a.p_hasta,viajes:vs.length,toneladas:kg/1000,valor_bruto:b,descuento:dd,valor_neto:b-dd,estado:'cerrada',creado_en:new Date().toISOString()});data=id}
+      D.liquidaciones.unshift({id,acopio_id:a.ac,proveedor_id:a.prov,numero:'LIQ-SAM01-'+String(D.liquidaciones.length+1).padStart(4,'0'),desde:a.p_desde,hasta:a.p_hasta,viajes:vs.length,toneladas:Math.round(kg)/1000,valor_bruto:Math.round(b*100)/100,descuento:Math.round(dd*100)/100,valor_neto:Math.round((b-dd)*100)/100,estado:'cerrada',creado_en:new Date().toISOString()});data=id}
     if(n==='marcar_liquidacion_pagada'){const l=D.liquidaciones.find(x=>x.id===a.liq);l.estado='pagada';l.pagado_en=new Date().toISOString()}
     if(n==='actualizar_marca_empresa'){const e=D.empresas.find(x=>x.id===a.emp);e.logo=a.p_logo;e.tema=a.p_tema}
     if(n==='composicion_pila'){data=comp(D.viajes.filter(v=>v.pila_id===a.p&&netoV(v)!=null&&netoV(v)-consumido(v.id)>0)).map(r=>({...r,kg:netoV(D.viajes.find(v=>v.id===r.viaje_id))-consumido(r.viaje_id)}))}

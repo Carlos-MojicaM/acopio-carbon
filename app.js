@@ -8,9 +8,13 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
 const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
-const hoy=()=>ymd(new Date());
+// Fechas y horas en hora de Colombia (igual que el servidor), aunque el equipo tenga otra zona horaria. Colombia no cambia de hora: UTC−5.
+const BOG=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Bogota',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const enBog=d=>{const p={};BOG.formatToParts(new Date(d)).forEach(x=>p[x.type]=x.value);return p.year+'-'+p.month+'-'+p.day+'T'+p.hour+':'+p.minute};
+const deBog=s=>new Date(s+':00-05:00');
+const hoy=()=>enBog(new Date()).slice(0,10);
 const addDays=(s,n)=>{const [y,m,d]=s.split('-').map(Number);return ymd(new Date(y,m-1,d+n))};
-const diasHasta=s=>{const [y,m,d]=s.split('-').map(Number);const t=new Date();t.setHours(0,0,0,0);return Math.round((new Date(y,m-1,d)-t)/864e5)};
+const diasHasta=s=>{const [y,m,d]=s.split('-').map(Number),[a,b,c]=hoy().split('-').map(Number);return Math.round((Date.UTC(y,m-1,d)-Date.UTC(a,b-1,c))/864e5)};
 const fT=kg=>(kg/1000).toLocaleString('es-CO',{minimumFractionDigits:1,maximumFractionDigits:1})+' t';
 const fKg=kg=>Math.round(kg).toLocaleString('es-CO')+' kg';
 const fCOP=v=>'$ '+Math.round(v).toLocaleString('es-CO');
@@ -39,7 +43,7 @@ const mapMina=r=>({id:r.id,prov:r.proveedor_id,nombre:r.nombre,titulo:r.titulo,m
 const mapVeh=r=>({placa:r.placa,prov:r.proveedor_id,mina:r.mina_id,tara:r.tara_kg,clase:r.clase});
 const mapPila=r=>({id:r.id,nombre:r.nombre,tipo:r.tipo_id,cap:+r.capacidad_t});
 const mapLab=a=>{a=Array.isArray(a)?a[0]:a;return a?{hum:+a.humedad,cen:+a.cenizas,mv:+a.volatiles,az:+a.azufre,pc:a.poder_calorifico,fsi:+a.fsi,tipoReal:a.tipo_real,castigo:+a.castigo_pct,sem:a.semaforo,precio:a.precio_ton==null?null:+a.precio_ton}:null};
-const mapViaje=r=>{const d=new Date(r.hora_entrada);return{id:r.id,fecha:r.fecha,hora:pad(d.getHours())+':'+pad(d.getMinutes()),placa:r.placa,prov:r.proveedor_id,mina:r.mina_id,tipoDecl:r.tipo_declarado,pe:r.peso_entrada_kg,ps:r.peso_salida_kg,lab:mapLab(r.analisis_lab),pila:r.pila_id,cert:r.certificado_origen||'—',liq:r.liquidacion_id||null}};
+const mapViaje=r=>{return{id:r.id,fecha:r.fecha,hora:enBog(r.hora_entrada).slice(11),placa:r.placa,prov:r.proveedor_id,mina:r.mina_id,tipoDecl:r.tipo_declarado,pe:r.peso_entrada_kg,ps:r.peso_salida_kg,lab:mapLab(r.analisis_lab),pila:r.pila_id,cert:r.certificado_origen||'—',liq:r.liquidacion_id||null}};
 
 async function cargarMaestros(){
   const a=ACID();
@@ -64,9 +68,11 @@ function suscribir(){
   canal=sb.channel('acopio-'+ACID()).on('postgres_changes',{event:'*',table:'viajes',...f},onCambio).on('postgres_changes',{event:'*',table:'analisis_lab',...f},onCambio).on('postgres_changes',{event:'*',table:'salidas_pila',...f},onCambio).on('postgres_changes',{event:'*',table:'cargues_horno',...f},onCambio).subscribe();
 }
 
-/* ============ Reglas de calidad (copia de las del servidor, solo para sugerir; el servidor decide) ============ */
+/* ============ Reglas de calidad (copia de las del servidor con las reglas de Datos, solo para sugerir; el servidor decide) ============ */
 function clasificar(l){if(l.fsi<3)return'TE';if(l.mv<22)return'BV';if(l.mv<31)return'MV';return'AV'}
-function evaluar(l){const tr=clasificar(l),s=T(tr).spec;let c=0;if(l.hum>s.hum)c+=(l.hum-s.hum);if(l.cen>s.cen)c+=(l.cen-s.cen)*2;if(l.az>s.az)c+=(l.az-s.az)*20;if(s.fsi>0&&l.fsi<s.fsi)c+=(s.fsi-l.fsi)*3;c=Math.min(40,c);const rech=l.cen>s.cen+5||l.az>s.az+.6;return{tipoReal:tr,sem:rech?'R':c>0?'A':'V'}}
+function evaluar(l){const tr=clasificar(l),s=T(tr).spec,r=DB.reglas||{},n=(k,d)=>r[k]!=null&&r[k]!==''?Number(r[k]):d;let c=0;
+  if(l.hum>s.hum)c+=(l.hum-s.hum)*n('castigo_humedad_por_punto',1);if(l.cen>s.cen)c+=(l.cen-s.cen)*n('castigo_cenizas_por_punto',2);if(l.az>s.az)c+=(l.az-s.az)*10*n('castigo_azufre_por_decima',2);if(s.fsi>0&&l.fsi<s.fsi)c+=(s.fsi-l.fsi)*n('castigo_fsi_por_punto',3);
+  c=Math.min(n('castigo_maximo',40),c);const rech=l.cen>s.cen+n('rechazo_cenizas_sobre_max',5)||l.az>s.az+n('rechazo_azufre_sobre_max',.6);return{tipoReal:tr,sem:rech?'R':c>0?'A':'V'}}
 function labSimulado(tipoId){
   const s=T(tipoId).spec,mid=(s.mv[0]+s.mv[1])/2,w=(s.mv[1]-s.mv[0])/2;
   const l={hum:+(s.hum-2.5+rnd()*3.2).toFixed(1),cen:+(s.cen-2.5+rnd()*3.6).toFixed(1),mv:+(mid+(rnd()*2-1)*w*.8).toFixed(1),az:+(s.az-.3+rnd()*.4).toFixed(2),pc:Math.round(7100+rnd()*700),fsi:tipoId==='TE'?Math.round(rnd()*2):Math.max(0,Math.min(9,Math.round(s.fsi+rnd()*3-1)))};
@@ -95,7 +101,7 @@ function alertas(vs){
   const a=[];
   DB.proveedores.forEach(p=>{const d=diasHasta(p.rucomVence);if(d<0)a.push(['bad','RUCOM vencido: '+p.nombre+'. Recepción bloqueada.']);else if(d<=30)a.push(['warn','RUCOM de '+p.nombre+' vence en '+d+' días.'])});
   DB.minas.forEach(m=>{const d=diasHasta(m.tituloVence);if(d<0)a.push(['bad','Título '+m.titulo+' ('+m.nombre+') vencido. Recepción bloqueada.']);else if(d<=30)a.push(['warn','Título '+m.titulo+' ('+m.nombre+') vence en '+d+' días.'])});
-  const ahora=new Date(),hm=ahora.getHours()*60+ahora.getMinutes();
+  const ahora=enBog(new Date()),hm=+ahora.slice(11,13)*60+ +ahora.slice(14,16);
   vs.slice().reverse().forEach(v=>{
     if(v.lab&&v.lab.sem==='R')a.push(['bad',v.id+', '+P(v.prov).nombre+': rechazado por calidad (cenizas '+f1(v.lab.cen)+' %, azufre '+f1(v.lab.az)+' %).',v.id]);
     if(v.lab&&v.lab.tipoReal!==v.tipoDecl)a.push(['warn',v.id+': se declaró '+T(v.tipoDecl).nombre.toLowerCase()+' y el laboratorio indica '+T(v.lab.tipoReal).nombre.toLowerCase()+'.',v.id]);
@@ -133,7 +139,7 @@ const TIPO_C={BV:'tbv',MV:'tmv',AV:'tav',TE:'tte'};
 const cTipo=id=>TIPO_C[id]||'k5',cTipoNombre=n=>{const t=DB.tipos.find(x=>x.nombre===n||x.id===n);return t?cTipo(t.id):'k5'};
 function alertaFila(c,tx,id){const i=tx.indexOf(': '),t=i>0&&i<60?'<b>'+esc(tx.slice(0,i))+'</b>'+esc(tx.slice(i+2)):esc(tx);
   return id?`<button class="al ${c}" data-v="${esc(id)}">${svg(c==='bad'?'x':'warn')}<span>${t}</span></button>`:`<div class="al ${c}">${svg(c==='bad'?'x':'warn')}<span>${t}</span></div>`}
-function vjFila(v,conFecha){const e=estado(v);return`<button class="vj" data-v="${esc(v.id)}"><span class="pla">${esc(v.placa)}</span><span class="d"><b>${esc(P(v.prov).nombre)}</b>${conFecha?esc(v.fecha.slice(5))+' ':''}${esc(v.hora)}, tipo ${esc(tipoDe(v))}<span class="chips">${conFecha&&v.lab?semChip(v.lab):''}<span class="chip ${e[1]}">${e[0]}</span></span></span><span class="r">${v.ps!=null?fT(neto(v)):'<span class="mut">Sin neto</span>'}</span></button>`}
+function vjFila(v,conFecha){const e=estado(v);return`<button class="vj" data-v="${esc(v.id)}"><span class="pla">${esc(v.placa)}</span><span class="d"><b>${esc(P(v.prov).nombre)}</b>${conFecha?esc(v.fecha.slice(5))+' ':''}${esc(v.hora)}, tipo <i class="sw ${cTipo(tipoDe(v))}"></i>${esc(tipoDe(v))}<span class="chips">${conFecha&&v.lab?semChip(v.lab):''}<span class="chip ${e[1]}">${e[0]}</span></span></span><span class="r">${v.ps!=null?fT(neto(v)):'<span class="mut">Sin neto</span>'}</span></button>`}
 function seccion(k,titulo,cuerpo,cls='',extra=''){return`<section class="p anim ${cls}" data-amp="${k}"><div class="ph"><h3>${esc(titulo)}</h3><span class="row" style="gap:4px">${extra}<button class="ex" data-amp="${k}" aria-label="Ampliar ${esc(titulo)}">${svg('amp')}</button></span></div>${cuerpo}</section>`}
 async function vInicio(){
   if(['admin','gerente','contabilidad'].includes(rolAc()))try{LIQG=await q(sb.from('liquidaciones').select('id,estado,valor_neto').eq('acopio_id',ACID()))}catch(e){LIQG=[]}
@@ -147,7 +153,7 @@ async function vInicio(){
   const qq={};done.filter(v=>v.lab).forEach(v=>{const k=v.lab.tipoReal;qq[k]=qq[k]||{w:0,hum:0,cen:0,mv:0,az:0,fsi:0};const w=neto(v);qq[k].w+=w;['hum','cen','mv','az','fsi'].forEach(x=>qq[k][x]+=v.lab[x]*w)});
   const cell=(x,lim,mayor)=>{const bad=mayor?x>lim:x<lim;return'<td class="num'+(bad?' x':'')+'">'+f1(x)+'</td>'};
   const qRows=DB.tipos.filter(tp=>qq[tp.id]).map(tp=>{const o=qq[tp.id],s=tp.spec,a=x=>o[x]/o.w;return'<tr><td><i class="sw '+cTipo(tp.id)+'"></i>'+esc(tp.id)+'</td><td class="num">'+fT(o.w)+'</td>'+cell(a('hum'),s.hum,1)+cell(a('cen'),s.cen,1)+'<td class="num">'+f1(a('mv'))+'</td>'+cell(a('az'),s.az,1)+(s.fsi?cell(a('fsi'),s.fsi,0):'<td class="num">'+f1(a('fsi'))+'</td>')+'</tr>'}).join('');
-  const hrs=Array(13).fill(0);if(esHoy)done.forEach(v=>{const h=+v.hora.slice(0,2);if(h>=6&&h<=18)hrs[h-6]+=neto(v)});const hmx=Math.max(...hrs,1),hAhora=new Date().getHours();
+  const hrs=Array(13).fill(0);if(esHoy)done.forEach(v=>{const h=+v.hora.slice(0,2);if(h>=6&&h<=18)hrs[h-6]+=neto(v)});const hmx=Math.max(...hrs,1),hAhora=+enBog(new Date()).slice(11,13);
   const stock=DB.pilas.map(p=>({p,t:Math.max(0,saldoPila(p.id))}));
   const al=alertas(vs),N=vs.length||1;
   const nd=esHoy?14:+rango,serie=[...Array(nd)].map((_,i)=>{const f=addDays(t,i-nd+1);const dv=DB.viajes.filter(v=>v.fecha===f&&v.ps!=null),pt={};dv.forEach(v=>{const k=tipoDe(v);pt[k]=(pt[k]||0)+neto(v)/1000});return{f,t:sumT(dv)/1000,pt}}),cumple=serie.filter(d=>d.t>=DB.meta).length,prom=serie.reduce((a,d)=>a+d.t,0)/nd;
@@ -337,10 +343,11 @@ function vLab(){
   ${hechos.length?`<div class="card anim" style="margin-top:14px"><h3>Analizadas hoy (${hechos.length})</h3>${hechos.slice().reverse().slice(0,6).map(x=>vjFila(x,true)).join('')}</div>`:''}`;
   revisarLab();
 }
-function revisarLab(){const f=$('#fL'),v=labSel&&DB.viajes.find(x=>x.id===labSel);if(!f||!v)return;const sp=T(v.tipoDecl).spec,g=k=>{const x=$('#l_'+k).value;return x===''?null:Number(x)};
+function revisarLab(){const f=$('#fL'),v=labSel&&DB.viajes.find(x=>x.id===labSel);if(!f||!v)return;const g=k=>{const x=$('#l_'+k).value;return x===''?null:Number(x)};
+  const tr=g('mv')!=null&&g('fsi')!=null?clasificar({mv:g('mv'),fsi:g('fsi')}):v.tipoDecl,sp=T(tr).spec,nota=tr!==v.tipoDecl?' Según el análisis es '+T(tr).nombre+' (se declaró '+T(v.tipoDecl).nombre+').':'';
   const malos=[];[['hum',sp.hum,1,'humedad'],['cen',sp.cen,1,'cenizas'],['az',sp.az,1,'azufre'],['fsi',sp.fsi,0,'FSI']].forEach(([k,l,mayor,n])=>{const x=g(k),bad=x!=null&&l&&(mayor?x>l:x<l);f.querySelector('[data-k="'+k+'"]').classList.toggle('fuera',!!bad);if(bad)malos.push(n)});
   const p=$('#labPrev'),lleno=['hum','cen','mv','az'].every(k=>g(k)!=null);
-  p.className='prev '+(!lleno?'':malos.length?'warn':'ok');p.innerHTML=!lleno?'':malos.length?svg('warn')+'<span>Fuera de especificación: '+esc(malos.join(', '))+'. Puede tener castigo o rechazo.</span>':svg('chk')+'<span>Dentro de la especificación de '+esc(v.tipoDecl)+'.</span>'}
+  p.className='prev '+(!lleno?'':malos.length?'warn':'ok');p.innerHTML=!lleno?'':malos.length?svg('warn')+'<span>Fuera de especificación de '+esc(tr)+': '+esc(malos.join(', '))+'. Puede tener castigo o rechazo.'+esc(nota)+'</span>':svg('chk')+'<span>Dentro de la especificación de '+esc(tr)+'.'+esc(nota)+'</span>'}
 async function guardarLab(e){
   e.preventDefault();const v=DB.viajes.find(x=>x.id===labSel);if(!v||ocupado)return;const f=new FormData(e.target),n=k=>{const x=f.get(k);return x===''?null:Number(x)};
   ocupado=true;
@@ -354,12 +361,14 @@ async function guardarLab(e){
 
 let pagoR='30',LIQS=[];
 const puedeLiquidar=()=>['admin','contabilidad'].includes(rolAc());
+// Por liquidar: solo viajes completos (pesaje de salida, análisis y pila) que no estén en otra liquidación. Un rechazado entra aunque no tenga pila (se paga en $0). Igual que cerrar_liquidacion v2.7.
+const porLiquidar=(v,desde,hasta)=>v.fecha>=desde&&v.fecha<=hasta&&v.lab&&v.ps!=null&&!v.liq&&(v.pila||v.lab.sem==='R');
 async function vPagos(){
   cargando('Cargando liquidaciones…');
   try{LIQS=await q(sb.from('liquidaciones').select('*').eq('acopio_id',ACID()).order('creado_en',{ascending:false}).limit(200))}catch(e){return}
   if(vistaActual()!=='pagos')return;
   const t=hoy(),desde=pagoR==='hoy'?t:addDays(t,pagoR==='7'?-6:-29);
-  const vs=DB.viajes.filter(v=>v.fecha>=desde&&v.fecha<=t&&v.lab&&v.ps!=null&&!v.liq),pr={};
+  const vs=DB.viajes.filter(v=>porLiquidar(v,desde,t)),pr={};
   vs.forEach(v=>{const x=pr[v.prov]=pr[v.prov]||{n:0,kg:0,b:0,d:0,r:0};const val=valor(v);x.n++;x.kg+=neto(v);x.b+=val.bruto;x.d+=val.desc;if(v.lab.sem==='R')x.r++});
   const tot=Object.values(pr).reduce((s,x)=>s+x.b-x.d,0),porPagar=LIQS.filter(l=>l.estado==='cerrada').reduce((s,l)=>s+ +l.valor_neto,0);
   const ok=puedeLiquidar(),pagado=LIQS.filter(l=>l.estado==='pagada').reduce((s,l)=>s+ +l.valor_neto,0),prs=Object.entries(pr).sort((a,b)=>(b[1].b-b[1].d)-(a[1].b-a[1].d)),mxP=Math.max(...prs.map(([,x])=>x.b),1);
@@ -373,7 +382,7 @@ async function vPagos(){
   ${Object.entries(pr).sort((a,b)=>(b[1].b-b[1].d)-(a[1].b-a[1].d)).map(([id,x])=>`<tr><td>${esc(P(id).nombre)}${x.r?` <span class="chip c-bad">${x.r} rechazo${x.r>1?'s':''}</span>`:''}</td><td class="num">${x.n}</td><td class="num">${fT(x.kg)}</td><td class="num">${fCOP(x.b)}</td><td class="num">${fCOP(x.d)}</td><td class="num"><b>${fCOP(x.b-x.d)}</b></td>
    <td>${ok?`<button class="pri" data-cerrar="${esc(id)}">Cerrar liquidación</button>`:''}</td></tr>`).join('')||'<tr><td colspan="7" class="mut">No hay viajes pendientes por liquidar en este periodo.</td></tr>'}
   </tbody></table></div>
-  <p class="demo">Entran los viajes con peso neto y análisis que aún no están en una liquidación, del ${esc(desde)} al ${esc(t)}. El valor usa el precio vigente cuando se hizo cada análisis. Al cerrar la liquidación, sus viajes quedan bloqueados: no se pueden cambiar pesos, origen ni análisis.${ok?'':' Solo el administrador o contabilidad pueden cerrar liquidaciones.'}</p></div>
+  <p class="demo">Entran los viajes completos (peso neto, análisis y pila; los rechazados se pagan en $0) que aún no están en una liquidación, del ${esc(desde)} al ${esc(t)}. El valor usa el precio vigente cuando se hizo cada análisis. Al cerrar la liquidación, sus viajes quedan bloqueados: no se pueden cambiar pesos, origen ni análisis.${ok?'':' Solo el administrador o contabilidad pueden cerrar liquidaciones.'}</p></div>
   <div class="card anim"><h3>Liquidaciones cerradas</h3><div class="scroll"><table class="stack"><thead><tr><th>Número</th><th>Proveedor</th><th>Periodo</th><th class="num">Viajes</th><th class="num">Toneladas</th><th class="num">A pagar</th><th>Estado</th><th></th></tr></thead><tbody>
   ${LIQS.map(l=>`<tr><td><b>${esc(l.numero)}</b></td><td>${esc(P(l.proveedor_id).nombre)}</td><td>${esc(l.desde)} a ${esc(l.hasta)}</td><td class="num">${l.viajes}</td><td class="num">${fT(l.toneladas*1000)}</td><td class="num"><b>${fCOP(l.valor_neto)}</b></td>
    <td>${l.estado==='pagada'?`<span class="chip c-ok">Pagada ${esc(String(l.pagado_en||'').slice(0,10))}</span>`:'<span class="chip c-warn">Por pagar</span>'}</td>
@@ -381,7 +390,7 @@ async function vPagos(){
   </tbody></table></div></div>`;
 }
 function confirmarCierre(prov){
-  const t=hoy(),desde=pagoR==='hoy'?t:addDays(t,pagoR==='7'?-6:-29),vs=DB.viajes.filter(v=>v.prov===prov&&v.fecha>=desde&&v.fecha<=t&&v.lab&&v.ps!=null&&!v.liq);
+  const t=hoy(),desde=pagoR==='hoy'?t:addDays(t,pagoR==='7'?-6:-29),vs=DB.viajes.filter(v=>v.prov===prov&&porLiquidar(v,desde,t));
   const b=vs.reduce((s,v)=>s+valor(v).bruto,0),d=vs.reduce((s,v)=>s+valor(v).desc,0),kg=vs.reduce((s,v)=>s+neto(v),0);
   modal(`<h2>Cerrar liquidación</h2><dl class="kv"><dt>Proveedor</dt><dd>${esc(P(prov).nombre)}</dd><dt>Periodo</dt><dd>${esc(desde)} a ${esc(t)}</dd><dt>Viajes</dt><dd>${vs.length}</dd><dt>Toneladas</dt><dd>${fT(kg)}</dd><dt>Valor bruto</dt><dd>${fCOP(b)}</dd><dt>Descuento calidad</dt><dd>${fCOP(d)}</dd><dt>A pagar</dt><dd>${fCOP(b-d)}</dd></dl>
   <p class="mut" style="margin-top:12px">Después de cerrar, estos viajes no se podrán modificar y el valor queda fijo aunque cambien los precios.</p>
@@ -462,8 +471,8 @@ const hornosOn=()=>!!(AC&&AC.empresas&&AC.empresas.modulo_hornos);
 const HORNOS_ROLES=['superadmin','admin_empresa','gerente_empresa','admin','gerente','patio'];
 const puedeSalida=()=>['admin','gerente','patio'].includes(rolAc());
 const puedeAnular=()=>['admin','gerente'].includes(rolAc());
-const tsLocal=d=>{const x=new Date(d);return x.getFullYear()+'-'+pad(x.getMonth()+1)+'-'+pad(x.getDate())+'T'+pad(x.getHours())+':'+pad(x.getMinutes())};
-const fFH=d=>{const x=new Date(d);return pad(x.getDate())+'/'+pad(x.getMonth()+1)+' '+pad(x.getHours())+':'+pad(x.getMinutes())};
+const tsLocal=d=>enBog(d);
+const fFH=d=>{const t=enBog(d);return t.slice(8,10)+'/'+t.slice(5,7)+' '+t.slice(11)};
 const fHoras=h=>{const n=Math.max(0,h),hh=Math.floor(n),mm=Math.round((n-hh)*60);return hh+' h'+(mm?' '+pad(mm)+' min':'')};
 const H=id=>(DB.hornos||[]).find(h=>h.id===id)||{id,nombre:'(horno)',cap:0};
 const mapSalida=r=>({id:r.id,pila:r.pila_id,fecha:r.fecha,kg:+r.kg,destino:r.destino,cargue:r.cargue_id,cliente:r.cliente||'',remision:r.remision||'',placa:r.placa||''});
@@ -531,7 +540,7 @@ function formSalida(pilaId){
 function destinoSal(){const f=$('#fSal');if(!f)return;const v=(f.querySelector('input[name=destino]:checked')||{}).value;
   f.querySelectorAll('.dH').forEach(e=>e.hidden=v!=='horno');f.querySelectorAll('.dV').forEach(e=>e.hidden=v!=='venta');const cl=$('#sCl');if(cl)cl.required=v==='venta'}
 async function guardarSalida(x){
-  const pila=String(x.get('pila')),kg=Math.round(Number(x.get('t'))*1000),fecha=new Date(String(x.get('fecha'))).toISOString(),destino=String(x.get('destino')||'venta');
+  const pila=String(x.get('pila')),kg=Math.round(Number(x.get('t'))*1000),fecha=deBog(String(x.get('fecha'))).toISOString(),destino=String(x.get('destino')||'venta');
   if(!(kg>0)){toast('Escribe las toneladas');return false}
   if(kg>saldoPila(pila)+1){toast('La pila solo tiene '+fT(saldoPila(pila)));return false}
   const fila={acopio_id:ACID(),pila_id:pila,kg,fecha,destino};let nuevo=null;
@@ -578,7 +587,7 @@ function formCargue(hornoId,cargueId){
 function totalCargue(){const f=$('#fCargue');if(!f)return;let s=0;f.querySelectorAll('.mx input').forEach(i=>s+=Number(i.value)||0);const h=H(f.horno.value),c=(DB.cargues||[]).find(x=>x.id===f.cargue.value),tot=s+(c?c.kg/1000:0);
   $('#cgTot').innerHTML='Total: <b>'+tot.toLocaleString('es-CO',{minimumFractionDigits:1,maximumFractionDigits:1})+' t</b>'+(h.cap&&tot>h.cap?' <span class="chip c-warn">Pasa la capacidad del horno</span>':'')}
 async function guardarCargue(x){
-  const horno=String(x.get('horno')),fecha=new Date(String(x.get('fecha'))).toISOString(),filas=[];let cid=String(x.get('cargue')||''),nuevo=null;
+  const horno=String(x.get('horno')),fecha=deBog(String(x.get('fecha'))).toISOString(),filas=[];let cid=String(x.get('cargue')||''),nuevo=null;
   for(const[k,v]of x.entries())if(k.startsWith('p_')&&Number(v)>0){const kg=Math.round(Number(v)*1000),pid=k.slice(2);if(kg>saldoPila(pid)+1){toast(PI(pid).nombre+' solo tiene '+fT(saldoPila(pid)));return false}filas.push({acopio_id:ACID(),pila_id:pid,kg,fecha,destino:'horno'})}
   if(!filas.length){toast('Escribe las toneladas de al menos una pila');return false}
   if(!cid){const hum=x.get('hum');nuevo=await q(sb.from('cargues_horno').insert({acopio_id:ACID(),horno_id:horno,inicio:fecha,humedad_mezcla:hum===''||hum==null?null:Number(hum)}).select().single());cid=nuevo.id}
@@ -599,7 +608,7 @@ async function formDeshorne(id){
    <p class="mut" id="dRen"></p><button class="pri" style="margin-top:8px">Registrar deshorne</button></form>`);
 }
 async function guardarDeshorne(x){
-  const id=String(x.get('cid')),c=DB.cargues.find(z=>z.id===id),fin=new Date(String(x.get('fin'))),coque=Math.round(Number(x.get('coque'))*1000);
+  const id=String(x.get('cid')),c=DB.cargues.find(z=>z.id===id),fin=deBog(String(x.get('fin'))),coque=Math.round(Number(x.get('coque'))*1000);
   if(fin<=new Date(c.inicio)){toast('El deshorne debe ser después del cargue');return false}if(!(coque>0)){toast('Escribe el coque producido');return false}
   const n=k=>{const v=x.get(k);return v===''||v==null?null:Number(v)};
   await q(sb.from('cargues_horno').update({fin:fin.toISOString(),coque_kg:coque,coque_cenizas:n('cen'),coque_volatiles:n('mv'),coque_azufre:n('az'),coque_humedad:n('hum'),coque_csr:n('csr'),coque_cri:n('cri')}).eq('id',id));
@@ -724,7 +733,7 @@ async function seedFichas(){
 }
 /* ============ Empresa demo al día: se rellena sola cada vez que se abre la App ============ */
 const esDemo=()=>!!(AC&&AC.empresas&&String(AC.empresas.nit||'').replace(/\D/g,'')==='999999999');
-const horaDec=()=>{const a=new Date();return a.getHours()+a.getMinutes()/60};
+const horaDec=()=>{const a=enBog(new Date());return +a.slice(11,13)+ +a.slice(14,16)/60};
 function filaSimulada(v,fecha,h,etapas){const m=M(v.mina),decl=rnd()<.8&&m.def?m.def:pick(m.tipos),real=rnd()<.9?decl:pick(['BV','MV','AV','TE']);
   const carga=v.clase==='Tractomula'?30000+rnd()*4200:16200+rnd()*3200,pe=Math.round((v.tara+carga)/10)*10,ps=Math.round((v.tara+(rnd()*2-1)*90)/10)*10;
   const [y,mo,dd]=fecha.split('-').map(Number),d=new Date(y,mo-1,dd,Math.floor(h),Math.floor((h%1)*60),0,0),lab=labSimulado(real),ev=evaluar(lab);
@@ -1075,7 +1084,7 @@ document.addEventListener('change',async e=>{
     else if(t.id==='inMeta'){const v=Math.max(1,Number(t.value)||1);await q(sb.from('configuracion').upsert({acopio_id:ACID(),clave:'meta_diaria_t',valor:v}));DB.meta=v;toast('Meta guardada')}
   }catch(err){}
 });
-document.addEventListener('input',e=>{if(e.target.closest&&e.target.closest('#fCargue'))totalCargue()});
+document.addEventListener('input',e=>{if(!e.target.closest)return;if(e.target.closest('#fCargue'))totalCargue();else if(e.target.closest('#fL'))revisarLab()});
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('section[data-amp]')){e.preventDefault();ampliar(e.target.dataset.amp);return}if(e.key==='Enter'&&e.target.id==='inPl'){e.preventDefault();identificar(e.target.value)}if(e.key==='Escape')cerrar()});
 document.addEventListener('submit',async e=>{
   const f=e.target;e.preventDefault();if(ocupado)return;

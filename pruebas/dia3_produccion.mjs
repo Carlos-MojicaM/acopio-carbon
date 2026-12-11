@@ -25,7 +25,7 @@ const real30=p=>p.evaluate(()=>{const bog=d=>new Intl.DateTimeFormat('en-CA',{ti
 const kpViajes=p=>p.$eval('.kp .k[data-amp="viajes:todos"] .cnt',e=>+e.dataset.to);
 
 /* 1. Muchos datos */
-if(!process.env.SOLO3){
+if(!process.env.SOLO3&&!process.env.SOLO2){
 log('=== 1. Muchos datos: 200 viajes por día = 6.000 en 30 días');
 for(const [q,nota] of [['por_dia=200&maxfilas=1000','con el tope de Supabase (Max rows = 1.000)'],['por_dia=200','sin tope (si se sube Max rows)']]){
   const{p,t}=await page('rol=gerente&'+q);const r=await real30(p);
@@ -44,7 +44,7 @@ for(const [q,lento] of [['gap=3',0],['gap=3',150],['gap=3',400],['',400]]){const
   log(`${q?'primera entrada (3 días sin abrir)':'entrada normal (demo al día)'}, ${lento} ms por consulta: primera pantalla a los ${(t/1000).toFixed(1)} s; ${r.n} consultas en total, la última a los ${((r.fin-t0)/1000).toFixed(1)} s; la demo dejó ${s.carg} cargues y ${s.sal} salidas`);await p.close()}
 {const{p}=await page('rol=admin&gap=3&lento=400',390,false);await p.waitForTimeout(4000);log('A los 4 s el administrador ve: "'+(await p.$eval('#view',e=>e.innerText.slice(0,60).replace(/\n/g,' '))).trim()+'"');await p.screenshot({path:OUT+'D2_demo_cargando_390.png'});await p.close()}
 
-}
+}if(process.env.SOLO2){await b.close();process.exit(0)}
 /* 3. Conexión caída */
 log('=== 3. Conexión caída');
 {const{p}=await page('rol=bascula&caida=1',390,false);await p.waitForTimeout(8000);

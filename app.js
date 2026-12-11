@@ -670,15 +670,20 @@ async function demoSalidas(){
     const ent={};DB.viajes.filter(v=>v.fecha===f&&v.pila&&v.ps!=null).forEach(v=>ent[v.pila]=(ent[v.pila]||0)+neto(v));
     const sumE=coq.reduce((s,p)=>s+(ent[p.id]||0),0),totC=sumE*.92;
     const fr=hs.filter(h=>libre[h.id]<=base).slice(0,3);
+    // Por día: 1 envío con los cargues, 1 con todas las salidas (cargues y venta) y los deshornes en paralelo.
+    // Si otro administrador ya simuló ese día, la base rechaza el cargue repetido (mismo horno y hora) y el día se salta.
+    const sal=[],cs=[];let des=[];
     if(totC>=20000&&fr.length){const nC=Math.min(fr.length,Math.max(1,Math.ceil(totC/(fr[0].cap*1000*.95))));
-      for(let i=0;i<nC;i++){const h=fr[i],ini=new Date(base+i*40*60000).toISOString(),meta=Math.min(totC/nC,h.cap*1000);let c=null;
-        try{c=await crudo(sb.from('cargues_horno').insert({acopio_id:ACID(),horno_id:h.id,inicio:ini,humedad_mezcla:+(7+rnd()*2).toFixed(1)}).select().single());
-          const sal=coq.map(p=>({acopio_id:ACID(),pila_id:p.id,kg:Math.floor((ent[p.id]||0)/sumE*meta),fecha:ini,destino:'horno',cargue_id:c.id})).filter(x=>x.kg>500);
-          await crudo(sb.from('salidas_pila').insert(sal));n+=sal.length;const kg=sal.reduce((s,x)=>s+x.kg,0),fn=new Date(ini).getTime()+(46+rnd()*5)*36e5;libre[h.id]=fn;
-          if(fn<Date.now())await crudo(sb.from('cargues_horno').update({fin:new Date(fn).toISOString(),coque_kg:Math.round(kg*(.7+rnd()*.06)),
-            coque_cenizas:+(11+rnd()*2.5).toFixed(2),coque_volatiles:+(.8+rnd()*.7).toFixed(2),coque_azufre:+(.6+rnd()*.25).toFixed(2),coque_humedad:+(2+rnd()*3).toFixed(1),coque_csr:+(56+rnd()*10).toFixed(1),coque_cri:+(24+rnd()*8).toFixed(1)}).eq('id',c.id))}
-        catch(e){console.warn('demo hornos',f,e&&e.message);if(c)await sb.from('cargues_horno').delete().eq('id',c.id)}}}
-    if(te&&ent[te.id]>5000){try{await crudo(sb.from('salidas_pila').insert({acopio_id:ACID(),pila_id:te.id,kg:Math.round(ent[te.id]*.9),fecha:new Date(base+60*60000).toISOString(),destino:'venta',cliente:'Termoeléctrica Paipa (prueba)',remision:'R-'+f.replace(/-/g,'').slice(2)}));n++}catch(e){console.warn('demo venta',f,e&&e.message)}}}
+      const filas=fr.slice(0,nC).map((h,i)=>({acopio_id:ACID(),horno_id:h.id,inicio:new Date(base+i*40*60000).toISOString(),humedad_mezcla:+(7+rnd()*2).toFixed(1)}));
+      try{cs.push(...await crudo(sb.from('cargues_horno').insert(filas).select()))}catch(e){console.warn('demo hornos',f,e&&e.message);continue}
+      cs.forEach((c,i)=>{const meta=Math.min(totC/nC,H(c.horno_id).cap*1000),ss=coq.map(p=>({acopio_id:ACID(),pila_id:p.id,kg:Math.floor((ent[p.id]||0)/sumE*meta),fecha:c.inicio,destino:'horno',cargue_id:c.id})).filter(x=>x.kg>500);
+        sal.push(...ss);const kg=ss.reduce((a,x)=>a+x.kg,0),fn=new Date(c.inicio).getTime()+(46+rnd()*5)*36e5;libre[c.horno_id]=fn;
+        if(fn<Date.now())des.push({id:c.id,v:{fin:new Date(fn).toISOString(),coque_kg:Math.round(kg*(.7+rnd()*.06)),coque_cenizas:+(11+rnd()*2.5).toFixed(2),coque_volatiles:+(.8+rnd()*.7).toFixed(2),coque_azufre:+(.6+rnd()*.25).toFixed(2),coque_humedad:+(2+rnd()*3).toFixed(1),coque_csr:+(56+rnd()*10).toFixed(1),coque_cri:+(24+rnd()*8).toFixed(1)}})})}
+    if(te&&ent[te.id]>5000)sal.push({acopio_id:ACID(),pila_id:te.id,kg:Math.round(ent[te.id]*.9),fecha:new Date(base+60*60000).toISOString(),destino:'venta',cliente:'Termoeléctrica Paipa (prueba)',remision:'R-'+f.replace(/-/g,'').slice(2)});
+    if(!sal.length)continue;
+    try{await crudo(sb.from('salidas_pila').insert(sal));n+=sal.length;
+      await Promise.all(des.map(d=>crudo(sb.from('cargues_horno').update(d.v).eq('id',d.id))))}
+    catch(e){console.warn('demo salidas',f,e&&e.message);if(cs.length)await sb.from('cargues_horno').delete().in('id',cs.map(c=>c.id))}}
   if(n)await cargarPatio();return n}
 
 function vPatio(){
@@ -776,10 +781,11 @@ async function insertarSimulados(items){if(!items.length)return 0;let n=0;
     const L=ins.map((r,j)=>{const l=lote[j].lab;return l&&{viaje_id:r.id,humedad:l.hum,cenizas:l.cen,volatiles:l.mv,azufre:l.az,poder_calorifico:l.pc,fsi:l.fsi}}).filter(Boolean);
     if(L.length)await q(sb.from('analisis_lab').insert(L))}
   return n}
+let demoCorriendo=false;   // la demo corre aparte: no bloquea los botones de quien está trabajando
 async function demoAlDia(){
-  if(!esDemo()||rolAc()!=='admin'||ocupado)return;
+  if(!esDemo()||rolAc()!=='admin'||demoCorriendo)return;
   const ok=DB.vehiculos.filter(v=>{const m=M(v.mina);return!bloqueo(v.prov,v.mina).length&&m.tipos&&m.tipos.length});if(!ok.length||!DB.pilas.length)return;
-  ocupado=true;let nuevos=0,completados=0;
+  demoCorriendo=true;let nuevos=0,completados=0;
   try{
     const t=hoy(),items=[];
     // 1. Días pasados sin viajes (últimos 30): jornada completa de 6 a 18 h
@@ -800,10 +806,12 @@ async function demoAlDia(){
     if(faltan){const desde=Math.max(6,...deHoy.map(v=>{const[a,b]=v.hora.split(':').map(Number);return a+b/60})),hasta=Math.max(desde+.1,Math.min(ahora,18));
       Array.from({length:faltan},()=>desde+rnd()*(hasta-desde)).sort((a,b)=>a-b).forEach((h,i)=>{const resta=faltan-i,edad=ahora-h;
         const et={pila:edad>.5&&resta>3,lab:edad>1&&resta>4,salida:edad>.75&&resta>2},lib=et.salida?ok:ok.filter(v=>!adentro.has(v.placa));if(!lib.length)return;const ve=pick(lib);if(!et.salida)adentro.add(ve.placa);items.push(filaSimulada(ve,t,h,et))})}
+    // Si otra sesión ya agregó viajes de hoy mientras tanto, no se agregan otra vez (evita duplicar la demo)
+    {const ya=await q(sb.from('viajes').select('id').eq('acopio_id',ACID()).eq('fecha',t));if(ya.length>deHoy.length)items.splice(0,items.length,...items.filter(x=>x.fila.fecha!==t))}
     nuevos=await insertarSimulados(items);
     if(nuevos||completados){await cargarViajes();toast('Demo al día: '+nuevos+' viajes nuevos'+(completados?', '+completados+' etapas completadas':''))}
-  }catch(e){}finally{ocupado=false}
-  if(nuevos||completados)render();
+  }catch(e){}finally{demoCorriendo=false}
+  if(nuevos||completados)pintarCambios();
 }
 async function simularDia(n){
   const ok=DB.vehiculos.filter(v=>{const m=M(v.mina);return!bloqueo(v.prov,v.mina).length&&m.tipos.length});
@@ -894,9 +902,10 @@ async function entrarAcopio(id){
   if(!AC){render();return}
   cargando('Cargando '+AC.nombre+'…');bState={modo:'entrada',placa:'',mina:null,tipo:null,salidaId:null};labSel=null;LIQS=[];
   await Promise.all([cargarMaestros(),cargarViajes()]);await cargarPatio();suscribir();
-  await demoAlDia();await cargarPatio();{const ns=await demoSalidas();if(ns)toast('Demo al día: '+ns+' salidas de pila simuladas')}
   try{const kd='datos_'+YO.id+'_'+AC.id;if(faltanDatos()&&permitidas().includes('maestros')&&!sessionStorage.getItem(kd)){sessionStorage.setItem(kd,'1');location.hash='#maestros'}}catch(e){}
   render();
+  // Demo (solo empresa demo y administrador): se completa después de mostrar la pantalla, sin hacer esperar
+  if(esDemo()&&rolAc()==='admin'){const ac=AC.id;(async()=>{try{await demoAlDia();if(!AC||AC.id!==ac)return;await cargarPatio();const ns=await demoSalidas();if(ns&&AC&&AC.id===ac){toast('Demo al día: '+ns+' salidas de pila simuladas');pintarCambios()}}catch(e){}})()}
 }
 async function leerAcopios(){let r=await sb.from('acopios').select('*, empresas(id,nit,nombre,activo,logo,tema,modulo_hornos)').order('nombre');
   if(r.error)r=await sb.from('acopios').select('*, empresas(id,nit,nombre,activo,logo,tema)').order('nombre');

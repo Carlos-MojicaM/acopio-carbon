@@ -29,6 +29,8 @@ const cargando=t=>{$('#view').innerHTML='<div class="card"><p class="mut">'+esc(
 
 /* ============ Supabase ============ */
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+// Supabase entrega como máximo 1.000 filas por consulta (Max rows): estas consultas se piden por páginas hasta traer todas.
+async function todas(mk){const out=[];for(let i=0;;i+=1000){const r=await q(mk().range(i,i+999));out.push(...r);if(r.length<1000||i>=200000)break}return out}
 async function q(p){const{data,error}=await p;if(error){toast('Error: '+error.message);throw error}return data}
 let DB={tipos:[],proveedores:[],minas:[],vehiculos:[],pilas:[],viajes:[],meta:1400,reglas:{}},YO=null,AC=null,ACOPIOS=[],canal=null;
 const ACID=()=>AC&&AC.id;
@@ -56,7 +58,7 @@ async function cargarMaestros(){
 }
 async function cargarViajes(){
   const a=ACID();
-  const r=await q(sb.from('viajes').select('*, analisis_lab(*)').eq('acopio_id',a).gte('fecha',addDays(hoy(),-30)).order('hora_entrada').limit(5000));
+  const r=await todas(()=>sb.from('viajes').select('*, analisis_lab(*)').eq('acopio_id',a).gte('fecha',addDays(hoy(),-30)).order('hora_entrada').order('id'));
   const abiertos=await q(sb.from('viajes').select('*, analisis_lab(*)').eq('acopio_id',a).lt('fecha',addDays(hoy(),-30)).is('peso_salida_kg',null));
   DB.viajes=abiertos.concat(r).map(mapViaje);
 }
@@ -142,7 +144,7 @@ function alertaFila(c,tx,id){const i=tx.indexOf(': '),t=i>0&&i<60?'<b>'+esc(tx.s
 function vjFila(v,conFecha){const e=estado(v);return`<button class="vj" data-v="${esc(v.id)}"><span class="pla">${esc(v.placa)}</span><span class="d"><b>${esc(P(v.prov).nombre)}</b>${conFecha?esc(v.fecha.slice(5))+' ':''}${esc(v.hora)}, tipo <i class="sw ${cTipo(tipoDe(v))}"></i>${esc(tipoDe(v))}<span class="chips">${conFecha&&v.lab?semChip(v.lab):''}<span class="chip ${e[1]}">${e[0]}</span></span></span><span class="r">${v.ps!=null?fT(neto(v)):'<span class="mut">Sin neto</span>'}</span></button>`}
 function seccion(k,titulo,cuerpo,cls='',extra=''){return`<section class="p anim ${cls}" data-amp="${k}"><div class="ph"><h3>${esc(titulo)}</h3><span class="row" style="gap:4px">${extra}<button class="ex" data-amp="${k}" aria-label="Ampliar ${esc(titulo)}">${svg('amp')}</button></span></div>${cuerpo}</section>`}
 async function vInicio(){
-  if(['admin','gerente','contabilidad'].includes(rolAc()))try{LIQG=await q(sb.from('liquidaciones').select('id,estado,valor_neto').eq('acopio_id',ACID()))}catch(e){LIQG=[]}
+  if(['admin','gerente','contabilidad'].includes(rolAc()))try{LIQG=await todas(()=>sb.from('liquidaciones').select('id,estado,valor_neto').eq('acopio_id',ACID()).order('id'))}catch(e){LIQG=[]}
   if(vistaActual()!=='inicio')return;
   const{t,vs,done,etapas}=datosGerente(),tons=sumT(done),esHoy=rango==='hoy';
   const ayer=sumT(DB.viajes.filter(v=>v.fecha===addDays(t,-1)&&v.ps!=null));
@@ -486,9 +488,9 @@ async function crudo(p){const{data,error}=await p;if(error)throw error;return da
 async function cargarPatio(){
   const a=ACID();DB.saldos=null;DB.salidas=[];DB.hornos=[];DB.cargues=[];
   try{const s=await crudo(sb.from('pilas_saldo').select('*').eq('acopio_id',a));DB.saldos={};s.forEach(x=>DB.saldos[x.pila_id]={ent:+x.entradas_kg,sal:+x.salidas_kg})}catch(e){DB.saldos=null;return} // sin v2.6: se usa el cálculo anterior
-  try{DB.salidas=(await crudo(sb.from('salidas_pila').select('*').eq('acopio_id',a).gte('fecha',addDays(hoy(),-30)).order('fecha',{ascending:false}).limit(3000))).map(mapSalida)}catch(e){}
+  try{DB.salidas=(await todas(()=>sb.from('salidas_pila').select('*').eq('acopio_id',a).gte('fecha',addDays(hoy(),-30)).order('fecha',{ascending:false}).order('id'))).map(mapSalida)}catch(e){}
   if(hornosOn()){try{const[h,c1,c2]=await Promise.all([crudo(sb.from('hornos').select('*').eq('acopio_id',a).order('nombre')),
-      crudo(sb.from('cargues_horno').select('*').eq('acopio_id',a).gte('inicio',addDays(hoy(),-30)).order('inicio',{ascending:false}).limit(3000)),
+      todas(()=>sb.from('cargues_horno').select('*').eq('acopio_id',a).gte('inicio',addDays(hoy(),-30)).order('inicio',{ascending:false}).order('id')),
       crudo(sb.from('cargues_horno').select('*').eq('acopio_id',a).is('fin',null))]);
     DB.hornos=h.map(r=>({id:r.id,nombre:r.nombre,cap:+r.capacidad_t,activo:r.activo!==false}));const m={};c2.concat(c1).forEach(r=>m[r.id]=r);DB.cargues=Object.values(m).map(mapCargue).sort((x,y)=>x.inicio<y.inicio?1:-1)}catch(e){}}
 }
@@ -951,7 +953,7 @@ async function vEmpresa(){
   const emp=AC.empresas||{},acs=ACOPIOS.filter(a=>a.empresa_id===AC.empresa_id);
   cargando('Consolidando '+(emp.nombre||'la empresa')+'…');
   const t=hoy(),desde=empR==='hoy'?t:addDays(t,empR==='7'?-6:-29);let vs=[],es=[];
-  try{[vs,es]=await Promise.all([q(sb.from('viajes').select('acopio_id,fecha,peso_entrada_kg,peso_salida_kg,analisis_lab(semaforo,castigo_pct,tipo_real,precio_ton)').in('acopio_id',acs.map(a=>a.id)).gte('fecha',desde).limit(20000)),
+  try{[vs,es]=await Promise.all([todas(()=>sb.from('viajes').select('id,acopio_id,fecha,peso_entrada_kg,peso_salida_kg,analisis_lab(semaforo,castigo_pct,tipo_real,precio_ton)').in('acopio_id',acs.map(a=>a.id)).gte('fecha',desde).order('id')),
     q(sb.from('especificaciones').select('acopio_id,tipo_id,precio_ton').in('acopio_id',acs.map(a=>a.id)))])}catch(e){return}
   if(vistaActual()!=='empresa')return;
   const R=acs.map(a=>{const mine=vs.filter(v=>v.acopio_id===a.id);let kg=0,val=0,rech=0,proc=0;

@@ -496,6 +496,9 @@ async function cargarPatio(){
 const saldoPila=id=>DB.saldos&&DB.saldos[id]?DB.saldos[id].ent-DB.saldos[id].sal:sumT(DB.viajes.filter(v=>v.pila===id&&v.ps!=null));
 const abiertos=()=>(DB.cargues||[]).filter(c=>!c.fin);
 const cargueDe=h=>abiertos().find(c=>c.horno===h);
+// Horas coherentes (igual que hornos_horas_v2_9.sql): el carbón entra después de la hora de cargue y se deshorna después del último carbón
+const antesDelCargue=(cid,fecha)=>{const c=(DB.cargues||[]).find(z=>z.id===cid);return c&&new Date(fecha)<new Date(c.inicio)?'La salida no puede ser antes de la hora de cargue ('+fFH(c.inicio)+')':''};
+const ultimoCarbon=cid=>(DB.salidas||[]).filter(s=>s.cargue===cid).reduce((m,s)=>!m||s.fecha>m?s.fecha:m,null);
 
 // --- Trazabilidad: agrupa filas (viaje, proveedor, mina, tipo, kg, calidad) y las muestra en una hoja ---
 function hojaOrigen(titulo,sub,rows){
@@ -550,6 +553,7 @@ async function guardarSalida(x){
   const fila={acopio_id:ACID(),pila_id:pila,kg,fecha,destino};let nuevo=null;
   if(destino==='horno'){let c=String(x.get('cargue')||'');if(!c){toast('Elige un cargue o un horno libre');return false}
     {const cg=c.startsWith('nuevo:')?{horno:c.slice(6),kg:0}:(DB.cargues||[]).find(z=>z.id===c)||{},h=H(cg.horno);if(h.cap&&cg.kg+kg>h.cap*1000){toast(h.nombre+' tiene capacidad de '+h.cap.toLocaleString('es-CO')+' t: quedaría en '+fT(cg.kg+kg));return false}}
+    if(!c.startsWith('nuevo:')&&antesDelCargue(c,fecha)){toast(antesDelCargue(c,fecha));return false}
     if(c.startsWith('nuevo:')){nuevo=await q(sb.from('cargues_horno').insert({acopio_id:ACID(),horno_id:c.slice(6),inicio:fecha}).select().single());c=nuevo.id}fila.cargue_id=c}
   else{fila.cliente=String(x.get('cliente')||'').trim();fila.remision=String(x.get('remision')||'').trim()||null;fila.placa=String(x.get('placa')||'').toUpperCase().replace(/[^A-Z0-9]/g,'')||null;if(!fila.cliente){toast('Escribe el cliente');return false}}
   try{await q(sb.from('salidas_pila').insert(fila))}catch(e){if(nuevo)await sb.from('cargues_horno').delete().eq('id',nuevo.id);return false}
@@ -596,6 +600,7 @@ async function guardarCargue(x){
   for(const[k,v]of x.entries())if(k.startsWith('p_')&&Number(v)>0){const kg=Math.round(Number(v)*1000),pid=k.slice(2);if(kg>saldoPila(pid)+1){toast(PI(pid).nombre+' solo tiene '+fT(saldoPila(pid)));return false}filas.push({acopio_id:ACID(),pila_id:pid,kg,fecha,destino:'horno'})}
   if(!filas.length){toast('Escribe las toneladas de al menos una pila');return false}
   {const h=H(horno),ya=cid?((DB.cargues||[]).find(z=>z.id===cid)||{kg:0}).kg:0,tot=ya+filas.reduce((a,f)=>a+f.kg,0);if(h.cap&&tot>h.cap*1000){toast(h.nombre+' tiene capacidad de '+h.cap.toLocaleString('es-CO')+' t: quedaría en '+fT(tot));return false}}
+  if(cid&&antesDelCargue(cid,fecha)){toast(antesDelCargue(cid,fecha));return false}
   if(!cid){const hum=x.get('hum');nuevo=await q(sb.from('cargues_horno').insert({acopio_id:ACID(),horno_id:horno,inicio:fecha,humedad_mezcla:hum===''||hum==null?null:Number(hum)}).select().single());cid=nuevo.id}
   try{await q(sb.from('salidas_pila').insert(filas.map(f=>({...f,cargue_id:cid}))))}catch(e){if(nuevo)await sb.from('cargues_horno').delete().eq('id',nuevo.id);return false}
   await cargarPatio();cerrar();const c=DB.cargues.find(z=>z.id===cid);toast((nuevo?'Cargue '+(c?c.numero:'')+' registrado':'Carbón agregado')+': '+fT(filas.reduce((s,f)=>s+f.kg,0)));return true}
@@ -615,7 +620,7 @@ async function formDeshorne(id){
 }
 async function guardarDeshorne(x){
   const id=String(x.get('cid')),c=DB.cargues.find(z=>z.id===id),fin=deBog(String(x.get('fin'))),coque=Math.round(Number(x.get('coque'))*1000);
-  if(fin<=new Date(c.inicio)){toast('El deshorne debe ser después del cargue');return false}if(!(coque>0)){toast('Escribe el coque producido');return false}
+  if(fin<=new Date(c.inicio)){toast('El deshorne debe ser después del cargue');return false}{const u=ultimoCarbon(id);if(u&&fin<=new Date(u)){toast('El deshorne debe ser después del último carbón agregado ('+fFH(u)+')');return false}}if(!(coque>0)){toast('Escribe el coque producido');return false}
   const n=k=>{const v=x.get(k);return v===''||v==null?null:Number(v)};
   await q(sb.from('cargues_horno').update({fin:fin.toISOString(),coque_kg:coque,coque_cenizas:n('cen'),coque_volatiles:n('mv'),coque_azufre:n('az'),coque_humedad:n('hum'),coque_csr:n('csr'),coque_cri:n('cri')}).eq('id',id));
   await cargarPatio();cerrar();toast(c.numero+' deshornado: '+fT(coque)+' de coque ('+Math.round(coque/c.kg*100)+' %)');return true}

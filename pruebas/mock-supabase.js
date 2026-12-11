@@ -100,9 +100,12 @@ const f=o.fecha||bogota(o.hora_entrada?new Date(o.hora_entrada):new Date()),ac=D
         if(this.t==='cargues_horno'){const ids=new Set(out.map(x=>x.id));const sal=D.salidas_pila.filter(s=>ids.has(s.cargue_id)).map(s=>s.id);D.salidas_pila=D.salidas_pila.filter(s=>!ids.has(s.cargue_id));D.salidas_origen=D.salidas_origen.filter(o=>!sal.includes(o.salida_id))}}
       else if(this.op==='upsert'&&Array.isArray(this.data)){out=this.data.map(o=>{const e=T.find(x=>x.id===o.id);if(e){if(this.t==='cargues_horno'&&o.fin&&!e.fin){recalc(e.id);if(!e.carbon_kg)err('No se puede deshornar un cargue sin carbón')}const{carbon_kg,...r}=o;Object.assign(e,r);return e}T.push({...o});return o})}
       else if(this.op==='upsert'){const o=this.data,e=T.find(x=>x.acopio_id===o.acopio_id&&x.clave===o.clave);if(e)Object.assign(e,o);else T.push({...o});out=[o]}
+      if(this.op==='select')window.__filas+=out.length;
+      if(P.get('rt')&&this.op!=='select'&&['viajes','analisis_lab','salidas_pila','cargues_horno'].includes(this.t)){const t=this.t,tp=this.op==='insert'?'INSERT':this.op==='delete'?'DELETE':'UPDATE',rows=(out||[]).slice();setTimeout(()=>rows.forEach(x=>window.__emit(t,tp,tp==='DELETE'?{}:x,x)),0)}
       if(this.one){out=out[0]??null;if(this.one==='s'&&!out)return{data:null,error:{message:'No rows'}}}
       return{data:out,error:null}}
     then(ok,ko){return Promise.resolve().then(()=>this.run()).then(ok,ko)}}
+  const RT=[];window.__filas=0;
   const sesion={user:{id:'U1',email:'carlos@demo.co'}};let logueado=P.get('login')!=='1';
   const rpc=(n,a)=>{let data=null;
     if(n==='cerrar_liquidacion'){const vs=D.viajes.filter(v=>v.acopio_id===a.ac&&v.proveedor_id===a.prov&&v.fecha>=a.p_desde&&v.fecha<=a.p_hasta&&v.peso_salida_kg!=null&&!v.liquidacion_id&&D.analisis_lab.some(x=>x.viaje_id===v.id&&(v.pila_id||x.semaforo==='R')));
@@ -118,7 +121,10 @@ const f=o.fecha||bogota(o.hora_entrada?new Date(o.hora_entrada):new Date()),ac=D
   const cliente=()=>({from:t=>new Q(t),rpc,
     auth:{getSession:async()=>({data:{session:logueado?sesion:null}}),signInWithPassword:async()=>{logueado=true;return{error:null}},signOut:async()=>{logueado=false;return{}},
       signUp:async({email})=>({data:{user:{id:uid(),identities:[1]}},error:null}),updateUser:async()=>({error:null}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})},
-    channel:()=>{const c={on:()=>c,subscribe:()=>c};return c},removeChannel:()=>{}});
+    channel:()=>{const c={on:(t,cfg,cb)=>{RT.push({c,table:cfg.table,cb});return c},subscribe:cb=>{c.st=cb;if(cb)setTimeout(()=>cb('SUBSCRIBED'),0);return c}};return c},removeChannel:c=>{for(let i=RT.length-1;i>=0;i--)if(RT[i].c===c)RT.splice(i,1)}});
+  // Tiempo real del simulador (solo con ?rt=1): avisa los cambios como Supabase (eventType, new, old); window.__emit simula a otro usuario
+  window.__emit=(table,type,nw,old)=>RT.filter(h=>h.table===table).forEach(h=>h.cb({eventType:type,table,new:nw||{},old:old||{}}));
+  window.__rtEstado=st=>RT.forEach(h=>h.c.st&&h.c.st(st));
   if(P.get('gap')){const g=+P.get('gap'),lim=add(-g);D.viajes=D.viajes.filter(v=>v.fecha<lim);const ids=new Set(D.viajes.map(v=>v.id));D.analisis_lab=D.analisis_lab.filter(a=>ids.has(a.viaje_id))}
   if(P.get('vacio')){D.vehiculos=D.vehiculos.filter(v=>v.acopio_id!=='A1');D.pilas=D.pilas.filter(x=>x.acopio_id!=='A1')}
   window.supabase={createClient:cliente};window.__D=D;

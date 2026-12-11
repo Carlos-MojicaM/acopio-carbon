@@ -63,13 +63,31 @@ async function cargarViajes(){
   const abiertos=await q(sb.from('viajes').select('*, analisis_lab(*)').eq('acopio_id',a).lt('fecha',addDays(hoy(),-30)).is('peso_salida_kg',null));
   DB.viajes=abiertos.concat(r).map(mapViaje);
 }
-let recargaT=null;
+// Tiempo real: cada cambio trae SOLO el viaje que cambió (no los 30 días otra vez), para gastar poca descarga.
+// Si se perdió la conexión o el celular estuvo dormido, al volver se recarga todo una vez.
+let recargaT=null,pendV=new Set(),pendP=false,rtCaido=false,ocultoDesde=0;
+const ordenV=(a,b)=>{const x=a.fecha+(a.hora||''),y=b.fecha+(b.hora||'');return x<y?-1:x>y?1:a.id<b.id?-1:1};
+async function refrescarViajes(ids){const rows=await q(sb.from('viajes').select('*, analisis_lab(*)').in('id',ids)),lim=addDays(hoy(),-30);
+  const nuevos=rows.map(mapViaje).filter(v=>v.fecha>=lim||v.ps==null),set=new Set(ids);
+  DB.viajes=DB.viajes.filter(v=>!set.has(v.id)).concat(nuevos).sort(ordenV)}
+async function cargarSaldos(){if(!DB.saldos)return;try{const s=await crudo(sb.from('pilas_saldo').select('*').eq('acopio_id',ACID()));s.forEach(x=>DB.saldos[x.pila_id]={ent:+x.entradas_kg,sal:+x.salidas_kg})}catch(e){}}
+function pintarCambios(){const k=vistaActual();if(['inicio','patio','hornos','pagos'].includes(k)&&!$('#modal').classList.contains('on'))render();else if(k==='bascula'&&bState.modo==='salida'&&!bState.salidaId)vBascula()}
+async function aplicarCambios(todo){const ids=[...pendV],pat=pendP;pendV=new Set();pendP=false;
+  try{if(todo||ids.includes('*')||ids.length>200)await Promise.all([cargarViajes(),cargarPatio()]);
+    else{if(ids.length)await refrescarViajes(ids);if(pat)await cargarPatio();else if(ids.length)await cargarSaldos()}}catch(e){return}
+  pintarCambios()}
+const programar=()=>{clearTimeout(recargaT);recargaT=setTimeout(()=>aplicarCambios(false),700)};
 function suscribir(){
   if(canal)sb.removeChannel(canal);
   const f={schema:'public',filter:'acopio_id=eq.'+ACID()};
-  const onCambio=()=>{clearTimeout(recargaT);recargaT=setTimeout(async()=>{await Promise.all([cargarViajes(),cargarPatio()]);const k=vistaActual();if(['inicio','patio','hornos','pagos'].includes(k)&&!$('#modal').classList.contains('on'))render();else if(k==='bascula'&&bState.modo==='salida'&&!bState.salidaId)vBascula()},700)};
-  canal=sb.channel('acopio-'+ACID()).on('postgres_changes',{event:'*',table:'viajes',...f},onCambio).on('postgres_changes',{event:'*',table:'analisis_lab',...f},onCambio).on('postgres_changes',{event:'*',table:'salidas_pila',...f},onCambio).on('postgres_changes',{event:'*',table:'cargues_horno',...f},onCambio).subscribe();
+  const fila=p=>p&&(p.new&&Object.keys(p.new).length?p.new:p.old)||{};
+  const enViaje=k=>p=>{const id=fila(p)[k];pendV.add(id||'*');programar()},enPatio=()=>{pendP=true;programar()};
+  canal=sb.channel('acopio-'+ACID()).on('postgres_changes',{event:'*',table:'viajes',...f},enViaje('id')).on('postgres_changes',{event:'*',table:'analisis_lab',...f},enViaje('viaje_id'))
+    .on('postgres_changes',{event:'*',table:'salidas_pila',...f},enPatio).on('postgres_changes',{event:'*',table:'cargues_horno',...f},enPatio)
+    .subscribe(st=>{if(st==='SUBSCRIBED'){if(rtCaido){rtCaido=false;aplicarCambios(true)}}else if(st==='CHANNEL_ERROR'||st==='TIMED_OUT'||st==='CLOSED')rtCaido=true});
 }
+document.addEventListener('visibilitychange',()=>{if(document.hidden){ocultoDesde=Date.now();return}if(AC&&ocultoDesde&&Date.now()-ocultoDesde>60000)aplicarCambios(true);ocultoDesde=0});
+window.addEventListener('online',()=>{if(AC)aplicarCambios(true);else if($('#view .sinred')){clearTimeout(reintentoT);iniciarSesion()}});
 
 /* ============ Reglas de calidad (copia de las del servidor con las reglas de Datos, solo para sugerir; el servidor decide) ============ */
 function clasificar(l){if(l.fsi<3)return'TE';if(l.mv<22)return'BV';if(l.mv<31)return'MV';return'AV'}
@@ -883,6 +901,7 @@ async function entrarAcopio(id){
 async function leerAcopios(){let r=await sb.from('acopios').select('*, empresas(id,nit,nombre,activo,logo,tema,modulo_hornos)').order('nombre');
   if(r.error)r=await sb.from('acopios').select('*, empresas(id,nit,nombre,activo,logo,tema)').order('nombre');
   if(r.error){toast('Error: '+r.error.message);throw r.error}return r.data}
+let reintentoT=null;
 async function iniciarSesion(){
   const{data:{session}}=await sb.auth.getSession();
   if(!session){YO=null;render();return}
@@ -898,7 +917,7 @@ async function iniciarSesion(){
     let id=YO.acopio_id;
     if(YO.rol==='superadmin'||esEmpresa()){let g='';try{g=localStorage.getItem('acopio_sel_'+YO.id)||''}catch(e){}id=ACOPIOS.some(a=>a.id===g)?g:(ACOPIOS[0]&&ACOPIOS[0].id)}
     await entrarAcopio(id);
-  }catch(e){$('#view').innerHTML='<div class="card"><p>No se pudo cargar la información. Revisa tu conexión y recarga la página.</p></div>'}
+  }catch(e){$('#view').innerHTML='<div class="card sinred"><p>No se pudo cargar la información. Revisa tu conexión: la App vuelve a intentarlo sola cada 15 segundos.</p><button class="pri" data-reintentar>Intentar ahora</button></div>';clearTimeout(reintentoT);reintentoT=setTimeout(()=>{if($('#view .sinred'))iniciarSesion()},15000)}
 }
 function vCuenta(){
   const emp=AC&&AC.empresas;
@@ -1027,6 +1046,7 @@ document.addEventListener('click',async e=>{
   const b=e.target.closest('button,[data-v],[data-pp],[data-amp],[data-fx]');if(!b)return;const d=b.dataset;
   if(d.back!==undefined&&PREV){const p=PREV;PREV=null;modal(p.html,p.full);return}
   if(b.id==='salir'){await sb.auth.signOut();location.reload();return}
+  if(d.reintentar!==undefined){clearTimeout(reintentoT);iniciarSesion();return}
   if(b.id==='btnCuenta'){if(YO)vCuenta();return}
   if(d.entrar){location.hash='#inicio';await entrarAcopio(d.entrar);return}
   if(b.id==='btnMas'){hojaMas();return}

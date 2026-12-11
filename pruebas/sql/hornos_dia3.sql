@@ -96,3 +96,17 @@ select pg_temp.probar('patio', 'deshornar el cargue 5 a las -5 h (ANTES del últ
 rollback;
 \echo hora del número del cargue (debe ser la de Colombia):
 select numero, to_char(inicio at time zone 'America/Bogota', 'YYYY-MM-DD HH24:MI') as hora_colombia, current_setting('TimeZone') as zona_bd from cargues_horno where id::text = pg_temp.v('c1');
+
+\echo === 7. Primero en entrar, primero en salir (con v2.9): cada cargue sale de pocos viajes, los más viejos de la pila
+select c.numero, c.carbon_kg, count(*) as viajes, sum(t.kg) as suma, min(t.fecha) as desde, max(t.fecha) as hasta
+from cargues_horno c cross join lateral trazabilidad(c.id) t where c.id::text in (pg_temp.v('c1'), pg_temp.v('c2'), pg_temp.v('c3')) group by c.numero, c.carbon_kg, c.inicio order by c.inicio;
+\echo el viaje más viejo de la pila MV que aún tiene carbón (debe ser posterior o igual a los usados):
+select min(v.fecha) from viajes v where v.pila_id::text = pg_temp.v('mv') and v.peso_neto_kg - coalesce((select sum(kg) from salidas_origen o where o.viaje_id = v.id), 0) > 0;
+\echo filas de origen guardadas por salida (antes eran cientos):
+select round(avg(n), 1), max(n) from (select count(*) n from salidas_origen o join salidas_pila s on s.id = o.salida_id where s.cargue_id::text in (pg_temp.v('c1'), pg_temp.v('c2'), pg_temp.v('c3')) group by o.salida_id) x;
+\echo un horno no se carga dos veces a la misma hora (dentro de una transacción que se deshace):
+begin;
+select set_config('t.hx', to_char(now() - interval '300 hours', 'YYYY-MM-DD"T"HH24:MI:SSOF'), false);
+select pg_temp.probar('admin', 'cargue histórico ya cerrado a las -300 h', format($q$insert into cargues_horno(acopio_id,horno_id,inicio,fin) values(%L,%L,%L,%L::timestamptz + interval '48 hours')$q$, pg_temp.v('a1'), pg_temp.v('h2'), pg_temp.v('hx'), pg_temp.v('hx')), 'permitido');
+select pg_temp.probar('admin', 'el mismo horno y la misma hora otra vez', format($q$insert into cargues_horno(acopio_id,horno_id,inicio,fin) values(%L,%L,%L,%L::timestamptz + interval '48 hours')$q$, pg_temp.v('a1'), pg_temp.v('h2'), pg_temp.v('hx'), pg_temp.v('hx')), 'bloqueado');
+rollback;

@@ -9,6 +9,13 @@
 -- 2. Un cargue no se puede deshornar antes del último carbón que se le
 --    agregó, y su hora de cargue no se puede mover después de ese carbón.
 -- 3. Índice de viajes por pila (rapidez con muchos datos).
+-- 4. Trazabilidad "primero en entrar, primero en salir" (decisión de Carlos,
+--    11-12-2026): cada salida nueva toma el carbón de los viajes más viejos
+--    que quedan en la pila a esa hora. Antes era proporcional (un poquito de
+--    cada viaje), lo que guardaba cientos de filas por salida y hacía crecer
+--    mucho la base. Las salidas ya registradas no cambian.
+-- 5. Un horno no se carga dos veces a la misma hora (evita cargues duplicados,
+--    p. ej. dos personas registrando el mismo cargue a la vez).
 -- =====================================================================
 
 create or replace function public.salida_despues_del_cargue() returns trigger language plpgsql security definer set search_path = public as $$
@@ -45,3 +52,40 @@ create trigger cargues_horas before update on public.cargues_horno for each row 
 -- El saldo de cada pila y el reparto de cada salida buscan los viajes por pila; sin índice
 -- la base recorre todos los viajes del acopio en cada salida.
 create index if not exists viajes_pila_idx on public.viajes (pila_id);
+
+-- ---------- 4. Primero en entrar, primero en salir ----------
+create or replace function public.repartir_salida() returns trigger language plpgsql security definer set search_path = public as $$
+declare tot bigint; falta bigint := new.kg; r record; k bigint;
+begin
+  -- Carbón disponible en la pila a la hora de la salida: viajes descargados hasta esa hora, menos lo que ya salió de cada uno
+  select coalesce(sum(d.disp), 0) into tot from (
+    select v.peso_neto_kg - coalesce((select sum(o.kg) from salidas_origen o where o.viaje_id = v.id), 0) as disp
+    from viajes v where v.pila_id = new.pila_id and v.peso_neto_kg is not null and v.hora_entrada <= new.fecha) d
+  where d.disp > 0;
+  if tot < new.kg then
+    raise exception 'La pila solo tiene % t disponibles a esa hora', round(tot / 1000.0, 1);
+  end if;
+  for r in
+    select d.id, d.disp from (
+      select v.id, v.hora_entrada, v.peso_neto_kg - coalesce((select sum(o.kg) from salidas_origen o where o.viaje_id = v.id), 0) as disp
+      from viajes v where v.pila_id = new.pila_id and v.peso_neto_kg is not null and v.hora_entrada <= new.fecha) d
+    where d.disp > 0
+    order by d.hora_entrada, d.id                      -- el más viejo primero
+  loop
+    exit when falta <= 0;
+    k := least(r.disp, falta);
+    insert into salidas_origen(salida_id, viaje_id, kg) values (new.id, r.id, k);
+    falta := falta - k;
+  end loop;
+  if new.cargue_id is not null then
+    update cargues_horno set carbon_kg = carbon_kg where id = new.cargue_id;   -- recalcula carbon_kg
+  end if;
+  return null;
+end $$;
+
+-- ---------- 5. Un horno no se carga dos veces a la misma hora ----------
+do $$ begin
+  create unique index if not exists cargues_horno_hora_unica on public.cargues_horno(horno_id, inicio);
+exception when unique_violation then
+  raise notice 'Ya hay cargues repetidos (mismo horno y misma hora): revísalos; el resto del script quedó aplicado';
+end $$;

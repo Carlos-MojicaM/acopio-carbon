@@ -63,10 +63,10 @@ const f=o.fecha||bogota(o.hora_entrada?new Date(o.hora_entrada):new Date()),ac=D
     if(!D.pilas.some(p=>p.id===row.pila_id&&p.acopio_id===row.acopio_id))err('La pila no pertenece a este acopio');
     if(row.destino==='horno'){if(!row.cargue_id)err('destino_completo');if(!hornosAct(row.acopio_id))err('El módulo de hornos no está activo para esta empresa');const c=D.cargues_horno.find(x=>x.id===row.cargue_id);if(!c)err('El cargue no pertenece a este acopio');if(c.fin)err('Ese cargue ya fue deshornado');if(row.fecha<c.inicio)err('La salida no puede ser antes de la hora de cargue');const h=D.hornos.find(x=>x.id===c.horno_id),ya=D.salidas_pila.filter(x=>x.cargue_id===c.id).reduce((a2,x)=>a2+x.kg,0);if(h&&ya+row.kg>h.capacidad_t*1000)err(h.nombre+' tiene capacidad de '+h.capacidad_t+' t: quedaría en '+((ya+row.kg)/1000).toFixed(1)+' t')}
     else if(!row.cliente||!String(row.cliente).trim())err('violates check constraint "destino_completo"');
-    const vs=D.viajes.filter(v=>v.pila_id===row.pila_id&&netoV(v)!=null&&v.hora_entrada<=row.fecha).map(v=>({id:v.id,d:netoV(v)-consumido(v.id)})).filter(x=>x.d>0),tot=vs.reduce((a,x)=>a+x.d,0);
+    const vs=D.viajes.filter(v=>v.pila_id===row.pila_id&&netoV(v)!=null&&v.hora_entrada<=row.fecha).map(v=>({id:v.id,h:v.hora_entrada,d:netoV(v)-consumido(v.id)})).filter(x=>x.d>0),tot=vs.reduce((a,x)=>a+x.d,0);
     if(tot<row.kg)err('La pila solo tiene '+(tot/1000).toFixed(1)+' t disponibles a esa hora');
-    let asig=0,mx=null;vs.forEach(x=>{const k=Math.floor(row.kg*x.d/tot);if(k>0){D.salidas_origen.push({salida_id:row.id,viaje_id:x.id,kg:k});asig+=k}if(!mx||x.d-k>mx.r)mx={id:x.id,r:x.d-k}});
-    if(row.kg-asig>0){const e=D.salidas_origen.find(o=>o.salida_id===row.id&&o.viaje_id===mx.id);if(e)e.kg+=row.kg-asig;else D.salidas_origen.push({salida_id:row.id,viaje_id:mx.id,kg:row.kg-asig})}
+    // Igual que repartir_salida() v2.9: primero en entrar, primero en salir (el viaje más viejo primero)
+    let falta=row.kg;vs.sort((x,y)=>x.h<y.h?-1:x.h>y.h?1:x.id<y.id?-1:1).forEach(x=>{if(falta<=0)return;const k=Math.min(x.d,falta);D.salidas_origen.push({salida_id:row.id,viaje_id:x.id,kg:k});falta-=k});
     return row}
   function nuevoCargue(o){const h=D.hornos.find(x=>x.id===o.horno_id);if(!h||h.acopio_id!==o.acopio_id)err('El horno no pertenece a este acopio');if(!hornosAct(o.acopio_id))err('El módulo de hornos no está activo para esta empresa');
     const row={id:uid(),inicio:new Date().toISOString(),fin:null,coque_kg:null,humedad_mezcla:null,...o,carbon_kg:0};

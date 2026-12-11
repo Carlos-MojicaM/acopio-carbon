@@ -499,7 +499,7 @@ async function cargarPatio(){
 const saldoPila=id=>DB.saldos&&DB.saldos[id]?DB.saldos[id].ent-DB.saldos[id].sal:sumT(DB.viajes.filter(v=>v.pila===id&&v.ps!=null));
 const abiertos=()=>(DB.cargues||[]).filter(c=>!c.fin);
 const cargueDe=h=>abiertos().find(c=>c.horno===h);
-// Horas coherentes (igual que hornos_horas_v2_9.sql): el carbón entra después de la hora de cargue y se deshorna después del último carbón
+// Horas coherentes (igual que v2_9_hornos_y_trazabilidad.sql): el carbón entra después de la hora de cargue y se deshorna después del último carbón
 const antesDelCargue=(cid,fecha)=>{const c=(DB.cargues||[]).find(z=>z.id===cid);return c&&new Date(fecha)<new Date(c.inicio)?'La salida no puede ser antes de la hora de cargue ('+fFH(c.inicio)+')':''};
 const ultimoCarbon=cid=>(DB.salidas||[]).filter(s=>s.cargue===cid).reduce((m,s)=>!m||s.fecha>m?s.fecha:m,null);
 
@@ -522,7 +522,7 @@ function hojaOrigen(titulo,sub,rows){
    <div class="card"><h3>Por mina y título</h3><div class="pbars">${porMina.map(x=>fila(x)).join('')}</div></div>
    <div class="card"><h3>Viajes de origen (${vs.length})</h3><div class="scroll"><table class="stack"><thead><tr><th>Viaje</th><th>Fecha</th><th>Proveedor</th><th>Mina</th><th>Tipo</th><th class="num">Toneladas</th></tr></thead><tbody>
    ${vs.slice(0,300).map(r=>`<tr><td>${esc(r.viaje_id)}</td><td>${esc(r.fecha||'')}</td><td>${esc(P(r.proveedor_id).nombre)}</td><td>${esc(M(r.mina_id).nombre)}</td><td><i class="sw ${cTipo(r.tipo)}"></i>${esc(r.tipo)}</td><td class="num">${fT(+r.kg)}</td></tr>`).join('')}</tbody></table></div>
-   ${vs.length>300?`<p class="demo">Se muestran los 300 viajes con más carbón de ${vs.length}.</p>`:''}<p class="demo">Reparto proporcional: cada salida lleva la misma proporción de cada viaje que había en la pila en ese momento.</p></div>`);
+   ${vs.length>300?`<p class="demo">Se muestran los 300 viajes con más carbón de ${vs.length}.</p>`:''}<p class="demo">Primero en entrar, primero en salir: cada salida toma el carbón de los viajes más viejos que había en la pila a esa hora.</p></div>`);
 }
 async function origenPila(id){const p=PI(id);cargando2();try{const r=await crudo(sb.rpc('composicion_pila',{p:id}));hojaOrigen('Origen de '+p.nombre,'Lo que hay hoy en la pila, por proveedor, mina y viaje.',r)}catch(e){toast('No se pudo leer el origen: '+(e.message||e))}}
 async function origenCargue(id){const c=(DB.cargues||[]).find(x=>x.id===id)||{};cargando2();try{const r=await crudo(sb.rpc('trazabilidad',{p_cargue:id}));hojaOrigen('Origen del cargue '+(c.numero||''),H(c.horno).nombre+', cargado el '+(c.inicio?fFH(c.inicio):'')+'.',r)}catch(e){toast('No se pudo leer el origen: '+(e.message||e))}}

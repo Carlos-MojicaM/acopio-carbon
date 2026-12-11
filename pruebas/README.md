@@ -32,3 +32,5 @@ Los scripts esperan la App en `/home/claude/acopio-carbon` y escriben capturas e
 - `dia3_produccion.mjs`: muchos datos (`por_dia=200`, tope `maxfilas=1000` como Supabase), demo en la primera entrada con conexión lenta (`lento=ms`), conexión caída (`caida=1`) y tamaño de cada recarga por tiempo real. `SOLO1=1` o `SOLO3=1` corren solo una parte.
 - `sql/hornos_dia3.sql`: las reglas de hornos con los triggers reales (después de v2.7 y v2.8; para probar la propuesta, correr antes `supabase/v2_9_hornos_y_trazabilidad.sql`).
 - El simulador ahora: perfiles nuevos quedan activos (como la base), `range()` y varios `order()`, y las reglas de horas de los hornos de v2.9.
+- `dia3_tiempo_real.mjs`: tiempo real por viaje (`rt=1` en el simulador emite avisos como Supabase; `window.__emit` simula a otro usuario, `window.__rtEstado` corta y vuelve el canal) y reintento al abrir sin conexión. Con `APPDIR=<carpeta>` compara con otra versión de la App (p. ej. main).
+- El simulador reparte las salidas "primero en entrar, primero en salir", igual que v2.9.

@@ -31,7 +31,8 @@ const cargando=t=>{$('#view').innerHTML='<div class="card"><p class="mut">'+esc(
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 // Supabase entrega como máximo 1.000 filas por consulta (Max rows): estas consultas se piden por páginas hasta traer todas.
 async function todas(mk){const out=[];for(let i=0;;i+=1000){const r=await q(mk().range(i,i+999));out.push(...r);if(r.length<1000||i>=200000)break}return out}
-async function q(p){const{data,error}=await p;if(error){toast('Error: '+error.message);throw error}return data}
+const sinRed=m=>/Failed to fetch|NetworkError|Load failed|network/i.test(String(m||''));
+async function q(p){const{data,error}=await p;if(error){toast(sinRed(error.message)?'Sin conexión con el servidor: revisa la señal e inténtalo otra vez. Si el dato ya aparece en la lista, no lo repitas.':'Error: '+error.message);throw error}return data}
 let DB={tipos:[],proveedores:[],minas:[],vehiculos:[],pilas:[],viajes:[],meta:1400,reglas:{}},YO=null,AC=null,ACOPIOS=[],canal=null;
 const ACID=()=>AC&&AC.id;
 const T=id=>DB.tipos.find(t=>t.id===id)||{id,nombre:id,precio:0,spec:{mv:[0,0],hum:0,cen:0,az:0,fsi:0}};

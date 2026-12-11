@@ -8,6 +8,7 @@
 --    otra hora).
 -- 2. Un cargue no se puede deshornar antes del último carbón que se le
 --    agregó, y su hora de cargue no se puede mover después de ese carbón.
+-- 3. Índice de viajes por pila (rapidez con muchos datos).
 -- =====================================================================
 
 create or replace function public.salida_despues_del_cargue() returns trigger language plpgsql security definer set search_path = public as $$
@@ -39,3 +40,8 @@ begin
 end $$;
 drop trigger if exists cargues_horas on public.cargues_horno;
 create trigger cargues_horas before update on public.cargues_horno for each row execute function public.cargue_horas_coherentes();
+
+-- ---------- 3. Índice para pilas grandes ----------
+-- El saldo de cada pila y el reparto de cada salida buscan los viajes por pila; sin índice
+-- la base recorre todos los viajes del acopio en cada salida.
+create index if not exists viajes_pila_idx on public.viajes (pila_id);

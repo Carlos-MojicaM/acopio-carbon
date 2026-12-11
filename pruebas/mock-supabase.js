@@ -61,7 +61,7 @@ const f=o.fecha||bogota(o.hora_entrada?new Date(o.hora_entrada):new Date()),ac=D
   const recalc=cid=>{const c=D.cargues_horno.find(x=>x.id===cid);if(c)c.carbon_kg=D.salidas_pila.filter(s=>s.cargue_id===cid).reduce((a,s)=>a+s.kg,0)};
   function nuevaSalida(o){const row={id:uid(),fecha:new Date().toISOString(),creado_en:new Date().toISOString(),cargue_id:null,cliente:null,remision:null,placa:null,...o};
     if(!D.pilas.some(p=>p.id===row.pila_id&&p.acopio_id===row.acopio_id))err('La pila no pertenece a este acopio');
-    if(row.destino==='horno'){if(!row.cargue_id)err('destino_completo');if(!hornosAct(row.acopio_id))err('El módulo de hornos no está activo para esta empresa');const c=D.cargues_horno.find(x=>x.id===row.cargue_id);if(!c)err('El cargue no pertenece a este acopio');if(c.fin)err('Ese cargue ya fue deshornado');const h=D.hornos.find(x=>x.id===c.horno_id),ya=D.salidas_pila.filter(x=>x.cargue_id===c.id).reduce((a2,x)=>a2+x.kg,0);if(h&&ya+row.kg>h.capacidad_t*1000)err(h.nombre+' tiene capacidad de '+h.capacidad_t+' t: quedaría en '+((ya+row.kg)/1000).toFixed(1)+' t')}
+    if(row.destino==='horno'){if(!row.cargue_id)err('destino_completo');if(!hornosAct(row.acopio_id))err('El módulo de hornos no está activo para esta empresa');const c=D.cargues_horno.find(x=>x.id===row.cargue_id);if(!c)err('El cargue no pertenece a este acopio');if(c.fin)err('Ese cargue ya fue deshornado');if(row.fecha<c.inicio)err('La salida no puede ser antes de la hora de cargue');const h=D.hornos.find(x=>x.id===c.horno_id),ya=D.salidas_pila.filter(x=>x.cargue_id===c.id).reduce((a2,x)=>a2+x.kg,0);if(h&&ya+row.kg>h.capacidad_t*1000)err(h.nombre+' tiene capacidad de '+h.capacidad_t+' t: quedaría en '+((ya+row.kg)/1000).toFixed(1)+' t')}
     else if(!row.cliente||!String(row.cliente).trim())err('violates check constraint "destino_completo"');
     const vs=D.viajes.filter(v=>v.pila_id===row.pila_id&&netoV(v)!=null&&v.hora_entrada<=row.fecha).map(v=>({id:v.id,d:netoV(v)-consumido(v.id)})).filter(x=>x.d>0),tot=vs.reduce((a,x)=>a+x.d,0);
     if(tot<row.kg)err('La pila solo tiene '+(tot/1000).toFixed(1)+' t disponibles a esa hora');
@@ -79,19 +79,20 @@ const f=o.fecha||bogota(o.hora_entrada?new Date(o.hora_entrada):new Date()),ac=D
     select(s){if(this.op==='select')this.sel=s||'*';else this.ret=s||'*';return this}
     eq(k,v){this.f.push(x=>x[k]==v);return this}gte(k,v){this.f.push(x=>x[k]>=v);return this}lt(k,v){this.f.push(x=>x[k]<v);return this}
     is(k,v){this.f.push(x=>x[k]===v||(v===null&&x[k]==null));return this}in(k,a){this.f.push(x=>a.includes(x[k]));return this}
-    order(k,o){this.ord=[k,!(o&&o.ascending===false)];return this}limit(n){this.lim=n;return this}
+    order(k,o){(this.ords=this.ords||[]).push([k,!(o&&o.ascending===false)]);return this}limit(n){this.lim=n;return this}range(a,z){this.rng=[a,z];return this}
     single(){this.one='s';return this}maybeSingle(){this.one='m';return this}
     insert(o){this.op='insert';this.data=o;return this}update(o){this.op='update';this.data=o;return this}upsert(o){this.op='upsert';this.data=o;return this}delete(){this.op='delete';return this}
     run(){try{return this.run2()}catch(e){if(e.mock)return{data:null,error:{message:e.message}};throw e}}
     run2(){if(P.get('sin26')&&(this.t==='pilas_saldo'||/modulo_hornos/.test(this.sel)||['hornos','cargues_horno','salidas_pila'].includes(this.t)))err('column or relation does not exist');const T=this.t==='pilas_saldo'?D.pilas.map(p=>({pila_id:p.id,acopio_id:p.acopio_id,entradas_kg:D.viajes.filter(v=>v.pila_id===p.id&&netoV(v)!=null).reduce((a,v)=>a+netoV(v),0),salidas_kg:D.salidas_pila.filter(s=>s.pila_id===p.id).reduce((a,s)=>a+s.kg,0)})):(D[this.t]||(D[this.t]=[]));let out;
-      if(this.op==='select'){out=T.filter(x=>this.f.every(f=>f(x)));if(this.ord){const[k,a]=this.ord;out=out.slice().sort((x,y)=>(x[k]>y[k]?1:x[k]<y[k]?-1:0)*(a?1:-1))}if(this.lim)out=out.slice(0,this.lim);out=join(this.t,out,this.sel)}
+      if(this.op==='select'){out=T.filter(x=>this.f.every(f=>f(x)));if(this.ords)out=out.slice().sort((x,y)=>{for(const[k,a]of this.ords){const c=(x[k]>y[k]?1:x[k]<y[k]?-1:0)*(a?1:-1);if(c)return c}return 0});if(this.lim)out=out.slice(0,this.lim);if(this.rng)out=out.slice(this.rng[0],this.rng[1]+1);out=join(this.t,out,this.sel)}
       else if(this.op==='insert'){const arr=(Array.isArray(this.data)?this.data:[this.data]).map(o=>{let row={...o};
           if(this.t==='viajes')row=nuevoViaje(row);else if(this.t==='analisis_lab'){row.id=uid();evaluar(row,D.viajes.find(v=>v.id===row.viaje_id))}
           else if(this.t==='acopios'){const pre=row.municipio.normalize('NFD').replace(/[^A-Za-z]/g,'').slice(0,3).toUpperCase();row.codigo=pre+String(D.acopios.filter(a=>a.codigo.startsWith(pre)).length+1).padStart(2,'0');row.activo=true;row.id=uid()}
           else if(this.t==='cargues_horno')row=nuevoCargue(row);
           else if(this.t==='salidas_pila'){row=nuevaSalida(row);T.push(row);if(row.cargue_id)recalc(row.cargue_id);return row}
-          else if(!row.id&&this.t!=='vehiculos')row.id=uid();if(this.t!=='salidas_pila')T.push(row);return row});out=join(this.t,arr,this.ret||'*')}
-      else if(this.op==='update'){out=T.filter(x=>this.f.every(f=>f(x)));out.forEach(x=>{if(this.t==='cargues_horno'&&this.data.fin&&!x.fin){recalc(x.id);if(!x.carbon_kg)err('No se puede deshornar un cargue sin carbón')}Object.assign(x,this.data)})}
+          else if(this.t==='perfiles'&&row.activo==null)row.activo=true;   // igual que el default de la base
+          if(!row.id&&this.t!=='vehiculos')row.id=uid();if(this.t!=='salidas_pila')T.push(row);return row});out=join(this.t,arr,this.ret||'*')}
+      else if(this.op==='update'){out=T.filter(x=>this.f.every(f=>f(x)));out.forEach(x=>{if(this.t==='cargues_horno'&&this.data.fin){const u=D.salidas_pila.filter(s=>s.cargue_id===x.id).reduce((a,s)=>s.fecha>a?s.fecha:a,'');if(u&&new Date(this.data.fin)<=new Date(u))err('El deshorne debe ser después del último carbón agregado')}if(this.t==='cargues_horno'&&this.data.fin&&!x.fin){recalc(x.id);if(!x.carbon_kg)err('No se puede deshornar un cargue sin carbón')}Object.assign(x,this.data)})}
       else if(this.op==='delete'){out=T.filter(x=>this.f.every(f=>f(x)));
         if(this.t==='salidas_pila')out.forEach(s=>{const c=s.cargue_id&&D.cargues_horno.find(x=>x.id===s.cargue_id);if(c&&c.fin)err('No se puede anular: el cargue ya fue deshornado')});
         D[this.t]=T.filter(x=>!out.includes(x));

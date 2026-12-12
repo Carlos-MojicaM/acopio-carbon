@@ -582,7 +582,8 @@ async function guardarSalida(x){
 
 // --- Pantalla Hornos ---
 function vHornos(){
-  const hs=DB.hornos||[],cs=DB.cargues||[],ab=abiertos(),ok=puedeSalida(),ahora=Date.now();
+  // El gerente de la empresa solo consulta Hornos (decisión de Carlos, 12-12-2026)
+  const hs=DB.hornos||[],cs=DB.cargues||[],ab=abiertos(),ok=puedeSalida()&&YO.rol!=='gerente_empresa',ahora=Date.now();
   const cerr=cs.filter(c=>c.fin&&c.coque),kgC=cerr.reduce((s,c)=>s+c.kg,0),kgQ=cerr.reduce((s,c)=>s+c.coque,0),
     hrs=cerr.length?cerr.reduce((s,c)=>s+(new Date(c.fin)-new Date(c.inicio))/36e5,0)/cerr.length:0,ren=kgC?kgQ/kgC*100:0,carg30=cs.reduce((s,c)=>s+c.kg,0);
   const porH={};cerr.forEach(c=>{(porH[c.horno]=porH[c.horno]||{n:H(c.horno).nombre,kg:0}).kg+=c.coque});const ph=Object.values(porH).sort((a,b)=>b.kg-a.kg),mx=Math.max(1,...ph.map(x=>x.kg));

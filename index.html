@@ -241,6 +241,10 @@ button.al:hover{background:var(--sf2)}
 .dn .tbv,.arc .va.tbv{stroke:var(--tbv)}.dn .tmv,.arc .va.tmv{stroke:var(--tmv)}.dn .tav,.arc .va.tav{stroke:var(--tav)}.dn .tte,.arc .va.tte{stroke:var(--tte)}
 .pl .tk s.tbv{background:var(--tbv)}.pl .tk s.tmv{background:var(--tmv)}.pl .tk s.tav{background:var(--tav)}.pl .tk s.tte{background:var(--tte)}
 .leg i.tbv,.sw.tbv{box-shadow:0 0 0 1px var(--line2)}
+/* Tipo de carbón que casi no se distingue del fondo (BV negro en Oscura, TE gris claro en Clara y Gris): borde de contraste en muestras, barras y donas */
+:root[data-theme=oscura] .tbv:not(circle),:root:not([data-theme=oscura]) .tte:not(circle){box-shadow:inset 0 0 0 1.5px var(--mut)}
+:root[data-theme=oscura] .leg i.tbv,:root[data-theme=oscura] .sw.tbv{box-shadow:0 0 0 1.5px var(--mut)}
+:root[data-theme=oscura] circle.tbv,:root:not([data-theme=oscura]) circle.tte{filter:drop-shadow(0 0 .8px var(--mut)) drop-shadow(0 0 .8px var(--mut))}
 .sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px;vertical-align:baseline}
 .k1{background:var(--c1)}.k2{background:var(--c2)}.k3{background:var(--c3)}.k4{background:var(--c4)}.k5{background:var(--c5)}
 

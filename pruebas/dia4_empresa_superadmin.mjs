@@ -106,7 +106,7 @@ const eg=await pg.evaluate(()=>+document.querySelector('.kpi.hero .cnt').dataset
 await hash(pg,'#maestros');ok(!(await pg.$('#inLogo')),'Gerente de la empresa no ve la sección Marca (no cambia logo ni plantilla)');
 await hash(pg,'#usuarios');ok(!(await pg.$('#fU'))&&(await pg.$$eval('[data-urol]',x=>x.every(s=>s.disabled))),'Gerente de la empresa ve los usuarios pero no puede crear ni cambiar roles');
 ok(!(await pg.$('[data-uact]')),'Gerente de la empresa no puede activar ni desactivar usuarios');
-await hash(pg,'#hornos');const hg=await pg.evaluate(()=>({k:__app.vistaActual(),btn:[...document.querySelectorAll('#view button')].map(b=>b.textContent.trim()).filter(t=>/Cargar|Deshornar|Agregar/.test(t)).length}));ok(hg.k==='hornos','Gerente de la empresa ve Hornos');info('En Hornos actúa como Gerente del acopio: tiene '+hg.btn+' botones de cargar/agregar/deshornar (igual que el Gerente; la base lo permite)');
+await hash(pg,'#hornos');const hg=await pg.evaluate(()=>({k:__app.vistaActual(),btn:[...document.querySelectorAll('#view button')].map(b=>b.textContent.trim()).filter(t=>/Cargar|Deshornar|Agregar/.test(t)).length}));ok(hg.k==='hornos'&&hg.btn===0,'Gerente de la empresa ve Hornos solo para consultar: '+hg.btn+' botones de cargar/agregar/deshornar (decisión de Carlos, v2.10)');
 await shot(pg,'A2_gerente_empresa_hornos_1280');
 await pg.close();
 

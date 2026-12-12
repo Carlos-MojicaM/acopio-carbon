@@ -276,6 +276,9 @@ button.vj:hover{background:var(--sf2)}
 
 /* KPI genéricos (Pagos, Empresa) */
 .kpis{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));margin-bottom:14px}
+/* Empresa: las cifras grandes (toneladas y valor en miles de millones) no se salen de su tarjeta */
+.kpis.emp .v{white-space:nowrap}.kpis.emp .vcop{font-size:clamp(22px,6vw,30px)}
+@media(min-width:900px){.kpis.emp{grid-template-columns:minmax(0,1.3fr) repeat(3,minmax(0,1fr)) minmax(0,1.8fr)}.kpis.emp .v{font-size:clamp(24px,2.7vw,38px)}.kpis.emp .vcop{font-size:clamp(22px,2.2vw,30px)}}
 .kpi{background:var(--sf);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
 .kpi .v{font-size:clamp(28px,5vw,40px);font-weight:800;font-stretch:76%;line-height:1.05}
 .kpi .l{font-size:14px;color:var(--mut)}.kpi .d{font-size:13px;margin-top:4px}

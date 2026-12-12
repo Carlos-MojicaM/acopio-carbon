@@ -128,6 +128,9 @@ nav.tabs .mas{display:none}
 }
 @media(min-width:861px){nav.tabs{margin-left:auto;overflow-x:auto;scrollbar-width:none}.marca{flex:0 0 auto;min-width:240px;max-width:320px}}
 @media(min-width:861px) and (max-width:1180px){nav.tabs a span{display:none}nav.tabs a.on span{display:inline}}
+/* Escritorio con muchos accesos (superadmin y administrador de empresa, 9 o más): sin íconos para que quepan los nombres completos; nunca se encogen ni se cortan */
+@media(min-width:861px){nav.tabs a{flex:none;padding:9px 10px;gap:6px}}
+@media(min-width:1181px){nav.tabs:has(>a:nth-child(9)) a{padding:9px 9px}nav.tabs:has(>a:nth-child(9)) a svg{display:none}nav.tabs:has(>a:nth-child(9))~#btnCuenta{margin-left:4px}}
 .hoja{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
 .hoja a{display:flex;flex-direction:column;align-items:center;gap:8px;padding:18px 6px;border:1px solid var(--line);border-radius:var(--r-m);color:var(--ink);text-decoration:none;font-weight:600;font-size:14px;text-align:center;transition:border-color var(--dur-micro) var(--ease)}
 .hoja a:hover{border-color:var(--line2)}

@@ -1,7 +1,7 @@
 # Contexto para continuar · App Acopio de Carbón
 
 Documento de traspaso entre sesiones. Léelo completo antes de tocar código.
-Última actualización: 11-12-2026 (v2.9: trazabilidad primero en entrar, consultas por páginas, tiempo real por viaje, horas de hornos).
+Última actualización: 12-12-2026 (v2.10: accesibilidad y diseño de las pruebas del día 4; v2.9: trazabilidad primero en entrar, consultas por páginas, tiempo real por viaje, horas de hornos).
 
 ## Qué es
 App web multi-empresa para la **recepción de carbón metalúrgico en centros de acopio**:
@@ -54,6 +54,8 @@ Segunda ronda (commit d0a3e08, 06-12-2026): animaciones de entrada (clases `.ani
 1. SQL: PostgreSQL 16 local con "stubs" de `auth`, `storage` y la publicación `supabase_realtime`; correr scripts y pruebas de permisos por rol con `set role authenticated` + `request.jwt.sub`.
 2. App: Playwright cargando `index.html` y reemplazando el CDN de supabase-js por un **mock** en memoria (tablas, triggers básicos, RPCs). Capturas a 390 px (celular) y 1280 px.
 3. Publicar: commit + push a `main` (Cloudflare Pages despliega solo, ~1 min). Verificar con `git ls-remote` y cargando app.js en https://acopio-carbon.pages.dev.
+
+Accesibilidad y diseño (12-12-2026, pruebas día 4, aprobado por Carlos): verde `--ok` más oscuro en Clara (#11733f) y Gris (#0f6235) para contraste AA; borde de contraste para BV en Oscura y TE en Clara/Gris (colores por tipo sin cambio); en escritorio, con 9 o más accesos el menú va sin íconos para que no se corten los nombres; en celular todo lo tocable mide ≥ 44 px; nombres accesibles (`aria-label`) en campos sin etiqueta; tablas `.scroll` con `tabindex=0`; Empresa con tarjetas de cifras (`.kpis.emp`) que no se desbordan. Prueba: `pruebas/dia4_accesibilidad.mjs` (axe-core: 0 errores). Aislamiento entre empresas probado en la base local: 0 fugas (`pruebas/sql/aislamiento_dia4.sql`).
 
 ## Pendientes conocidos
 - Confirmar que Carlos ejecutó `actualizar_a_v2_4.sql` en Supabase (si no, la App falla con "precio_ton does not exist").

@@ -146,6 +146,9 @@ nav.tabs .mas{display:none}
 .cab{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:4px 0 14px}
 .cab .mut{margin-top:2px}
 .cab-acc{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+/* Celular: todo lo que se toca mide al menos 44 px (WCAG 2.5.5 y guía de Apple/Android) */
+@media(max-width:860px){body .seg button,body .ex,body .lnk,body .mz button{min-height:44px}body .ex{width:44px;height:44px}header .sub select{min-height:44px}body .paso{min-height:44px}
+ label:has(>input[name=tipos]){min-height:44px;align-items:center}label>input[name=tipos],label>input[data-hact]{width:22px!important;height:22px}label:has(>input[data-hact]){min-height:44px}}
 @media(max-width:860px){.cab-acc{width:100%;flex-wrap:nowrap}.cab-acc .seg{flex:1}.seg button{padding:0 6px;font-size:15px}.dsk{display:none}#btnWa{padding:0 12px;gap:6px}}
 .seg{display:inline-flex;background:var(--sf2);border:1px solid var(--line);border-radius:var(--r-m);padding:3px;gap:2px}
 .seg button{border:0;border-radius:9px;min-height:40px;background:none;color:var(--mut);flex:1;padding:0 14px;white-space:nowrap}

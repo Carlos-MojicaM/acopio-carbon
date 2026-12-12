@@ -23,6 +23,10 @@
   minas.forEach(([p,n,ti,mu,d,tp,df],i)=>D.minas.push({id:'M'+i,acopio_id:'A1',proveedor_id:'P'+p,nombre:n,titulo:ti,municipio:mu,titulo_vence:add(d),tipos:tp,tipo_defecto:df}));
   [['TSK412',0,12400,'Doble troque'],['SXT220',0,15600,'Tractomula'],['BXK301',1,12300,'Doble troque'],['UAB560',2,12550,'Doble troque'],['GHP317',3,12450,'Doble troque'],['WDE781',4,15800,'Tractomula'],['WDE233',4,12700,'Doble troque'],['LNZ812',5,12350,'Doble troque']]
     .forEach(([pl,m,ta,cl])=>D.vehiculos.push({acopio_id:'A1',placa:pl,proveedor_id:D.minas[m].proveedor_id,mina_id:D.minas[m].id,tara_kg:ta,clase:cl}));
+  // tasco=1: el acopio Tasco (A2) también tiene proveedores, minas y vehículos propios (la demo le llena sus 30 días al entrar como administrador)
+  if(P.get('tasco')==='1'){provs.slice(0,4).forEach(([n,nit,d],i)=>D.proveedores.push({id:'Q'+i,acopio_id:'A2',nombre:n+' (Tasco)',nit,rucom:'RUCOM-T'+(i+1),rucom_vence:add(d),telefono:''}));
+    minas.slice(0,4).forEach(([p,n,ti,mu,d,tp,df],i)=>D.minas.push({id:'N'+i,acopio_id:'A2',proveedor_id:'Q'+p,nombre:n+' T',titulo:ti+'T',municipio:mu,titulo_vence:add(d),tipos:tp,tipo_defecto:df}));
+    [['TTA101',0,12400,'Doble troque'],['TTA102',1,15600,'Tractomula'],['TTA103',2,12300,'Doble troque'],['TTA104',3,12450,'Doble troque']].forEach(([pl,m,ta,cl])=>D.vehiculos.push({acopio_id:'A2',placa:pl,proveedor_id:'Q'+m,mina_id:'N'+m,tara_kg:ta,clase:cl}))}
   const S=(a,t)=>D.especificaciones.find(e=>e.acopio_id===a&&e.tipo_id===t);
   // Igual que evaluar_analisis() del servidor: límites de "especificaciones" y reglas de "configuracion" (reglas_calidad) vigentes al analizar.
   function evaluar(row,v){const tr=row.fsi<3?'TE':row.volatiles<22?'BV':row.volatiles<31?'MV':'AV',e=S(v.acopio_id,tr);

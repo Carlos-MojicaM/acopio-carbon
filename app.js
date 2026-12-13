@@ -688,6 +688,7 @@ async function demoSalidas(){
   if(n)await cargarPatio();return n}
 
 function vPatio(){
+  const mal=DB.viajes.filter(v=>v.pila&&v.lab&&!v.liq&&v.fecha>=addDays(hoy(),-2)).map(v=>({v,tp:v.lab.sem==='R'?'TE':v.lab.tipoReal})).filter(({v,tp})=>PI(v.pila).tipo!==tp&&DB.pilas.some(p=>p.tipo===tp));
   const pend=DB.viajes.filter(v=>!v.pila).slice().reverse(),ok=puedeSalida(),hoyS=(DB.salidas||[]).filter(s=>tsLocal(s.fecha).slice(0,10)===hoy()),kgHoy=hoyS.reduce((a,s)=>a+s.kg,0);
   const P2=DB.pilas.map(p=>{const vv=DB.viajes.filter(v=>v.pila===p.id&&v.ps!=null),cl=vv.filter(v=>v.lab),tl=cl.reduce((s,v)=>s+neto(v),0),w=k=>tl?cl.reduce((s,v)=>s+v.lab[k]*neto(v),0)/tl:0;return{p,t:Math.max(0,saldoPila(p.id)),w,n:vv.length}});
   const tot=P2.reduce((a,x)=>a+x.t,0),cap=DB.pilas.reduce((a,p)=>a+(p.cap||0),0),v26=!!DB.saldos;
@@ -702,6 +703,9 @@ function vPatio(){
     <div class="t">${cnt(t,'t',fT(t))} <span class="mut">de ${(p.cap||0).toLocaleString('es-CO')} t</span></div>
     <div class="qbars">${[['Cenizas',w('cen'),sp.cen,1],['Volátiles',w('mv'),45,1],['Azufre',w('az'),sp.az,1],['FSI',w('fsi'),9,0]].map(([l,x,lim,mayor])=>`<div><span>${l}</span><span class="t2"><i class="gx ${lim&&l!=='Volátiles'&&(mayor?x>lim:x<lim&&l!=='FSI')?'hi':''}" style="width:${Math.min(100,lim?x/(lim*(l==='Volátiles'?1:1.4))*100:0).toFixed(1)}%"></i></span><b>${f1(x)}${l==='FSI'?'':' %'}</b></div>`).join('')}</div>
     ${v26?`<div class="row" style="margin-top:12px">${ok&&t>0?`<button class="pri" data-sal="${p.id}">Registrar salida</button>`:''}<button data-tpila="${p.id}">Origen</button></div>`:''}</div>`}).join('')}</div>
+  ${mal.length?`<div class="card anim" style="margin-top:16px"><h3>Pila distinta al análisis (${mal.length})</h3><p class="mut">El laboratorio clasificó estos viajes como otro tipo (o los rechazó) después de descargarlos. Muévelos a su pila antes de que salgan a un horno o a una venta.</p><div class="asig">
+  ${mal.map(({v,tp})=>{const sug=(DB.pilas.find(p=>p.tipo===tp)||{}).id;return`<div class="as"><span class="pla">${esc(v.placa)}</span><span class="d"><b>${esc(P(v.prov).nombre)}</b><span class="mut">${esc(v.id)}, está en ${esc(PI(v.pila).nombre)}</span></span><span class="c2">${semChip(v.lab)}</span><select data-pila="${esc(v.id)}" aria-label="Pila para ${esc(v.placa)}">${DB.pilas.map(p=>`<option value="${p.id}" ${p.id===sug?'selected':''}>${esc(p.nombre)}</option>`).join('')}</select><button class="pri" data-asig="${esc(v.id)}">Mover aquí</button></div>`}).join('')}</div>
+  <p class="demo">Un viaje que ya tuvo salidas o ya está liquidado no se puede mover.</p></div>`:''}
   <div class="card anim" style="margin-top:16px"><h3>Viajes sin pila asignada (${pend.length})</h3>${pend.length?`<div class="asig">
   ${pend.map(v=>{const tp=v.lab?(v.lab.sem==='R'?'TE':v.lab.tipoReal):v.tipoDecl,sug=(DB.pilas.find(p=>p.tipo===tp)||DB.pilas[0]||{}).id;
    return`<div class="as"><span class="pla">${esc(v.placa)}</span><span class="d"><b>${esc(P(v.prov).nombre)}</b><span class="mut">${esc(v.hora)}, ${esc(v.id)}</span></span><span class="c2">${semChip(v.lab)}</span><select data-pila="${esc(v.id)}" aria-label="Pila para ${esc(v.placa)}">${DB.pilas.map(p=>`<option value="${p.id}" ${p.id===sug?'selected':''}>${esc(p.nombre)}</option>`).join('')}</select><button class="pri" data-asig="${esc(v.id)}">Descargar aquí</button></div>`}).join('')}</div>
@@ -1105,7 +1109,7 @@ document.addEventListener('click',async e=>{
   else if(b.id==='simLab'){const v=DB.viajes.find(x=>x.id===labSel),l=labSimulado(rnd()<.85?v.tipoDecl:pick(['BV','MV','AV','TE']));for(const k in l)$('#l_'+k).value=l[k];revisarLab()}
   else if(d.lab){labSel=d.lab;vLab();const f=$('#fL');if(f&&matchMedia('(max-width:899px)').matches)f.scrollIntoView({behavior:MOV?'smooth':'auto',block:'center'})}
   else if(d.asig){if(ocupado)return;const v=DB.viajes.find(x=>x.id===d.asig),pila=document.querySelector('select[data-pila="'+d.asig+'"]').value;ocupado=true;
-    try{await q(sb.from('viajes').update({pila_id:pila}).eq('id',v.id));v.pila=pila;await cargarPatio();toast(v.id+' descargado en '+PI(pila).nombre);vPatio()}catch(e){}finally{ocupado=false}}
+    const antes=v.pila;try{await q(sb.from('viajes').update({pila_id:pila}).eq('id',v.id));v.pila=pila;await cargarPatio();toast(v.id+(antes?' movido a ':' descargado en ')+PI(pila).nombre);vPatio()}catch(e){}finally{ocupado=false}}
   else if(d.pr){pagoR=d.pr;vPagos()}
   else if(d.qrv){const v=V(d.qrv);modal(`<h2>Sticker del camión ${esc(v.placa)}</h2><p class="mut">Se pega en el parabrisas. Sirve para todos los viajes de este camión.</p><div class="ticket"><div class="qr">${qrSvg('VEH:'+v.placa)}</div><dl class="kv" style="flex:1"><dt>Placa</dt><dd>${esc(v.placa)}</dd><dt>Proveedor</dt><dd>${esc(P(v.prov).nombre)}</dd><dt>Mina</dt><dd>${esc(M(v.mina).nombre)}</dd></dl></div><button class="pri" data-close style="margin-top:12px">Cerrar</button>`)}
   else if(b.id==='seed'&&!ocupado)seedFichas();

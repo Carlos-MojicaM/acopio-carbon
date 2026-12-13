@@ -10,7 +10,8 @@ for(const tz of ['America/Bogota','UTC']){
  await p.clock.install({time:new Date('2026-12-11T01:30:00Z')}); // 20:30 del 10-12 en Colombia
  await p.route(/fonts\.(googleapis|gstatic)/,r=>r.abort());await p.route(/supabase-js/,r=>r.fulfill({body:mock,contentType:'text/javascript'}));await p.route(/qrcode/,r=>r.fulfill({body:qr,contentType:'text/javascript'}));
  await p.goto(APP+'?rol=admin#bascula');await p.clock.runFor(4000);
- await p.fill('#inPl','TSK412');await p.click('#btnPl');await p.clock.runFor(4000);await p.click('#capE');await p.clock.runFor(400);
+ const pl=await p.evaluate(()=>{const bad=['LNZ812','GHP317'];return __D.vehiculos.find(v=>v.acopio_id==='A1'&&!bad.includes(v.placa)&&!__D.viajes.some(x=>x.placa===v.placa&&x.peso_salida_kg==null)).placa});// regla v2.8: un camión adentro no vuelve a entrar
+ await p.fill('#inPl',pl);await p.click('#btnPl');await p.clock.runFor(4000);await p.click('#capE');await p.clock.runFor(400);
  const id=await p.$eval('#mbox .kv dd',d=>d.textContent);const v=await p.evaluate(id=>__D.viajes.find(v=>v.id===id),id);
  await p.click('#mbox [data-close]');await p.clock.runFor(300);
  await p.evaluate(()=>location.hash='#laboratorio');await p.clock.runFor(800);const enLista=await p.$$eval('[data-lab]',(x,id)=>x.filter(b=>b.dataset.lab===id).map(b=>b.textContent),id);

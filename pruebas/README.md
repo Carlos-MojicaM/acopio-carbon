@@ -46,3 +46,5 @@ Los scripts esperan la App en `/home/claude/acopio-carbon` y escriben capturas e
 - `dia2_zona_horaria.mjs` elige un camión que no esté adentro (regla v2.8).
 - El simulador ahora rechaza cambiar de pila un viaje liquidado o que ya tuvo salidas (como la base).
 - `sql/reglas_v2_8_prueba.sql` crea su propio viaje sin análisis (antes fallaba si se corría temprano).
+- `dia4_empresa_superadmin.mjs` crea un logo de prueba si no existe `logo_prueba.png`.
+- `package.json` fija axe-core 4.10.3 (la versión con la que se midió el día 4). Con axe-core 4.14 aparecen reglas más estrictas: 105 avisos de "nombre accesible distinto al texto visible" (botón de cuenta, WhatsApp, etapas) y 24 de contraste en el texto sobre las donas y anillos; quedan como pendiente.

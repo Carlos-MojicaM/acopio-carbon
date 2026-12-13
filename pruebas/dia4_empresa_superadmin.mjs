@@ -9,7 +9,8 @@ fs.writeFileSync(TMP+'app.js',fs.readFileSync(SRC+'/app.js','utf8').replace(/ini
 const APP='file://'+TMP+'index.html';
 const mock=fs.readFileSync('/home/claude/tools/mock-supabase.js','utf8').replace("const sesion=","window.__D=D;const sesion=");
 const qr=fs.readFileSync('/home/claude/tools/node_modules/qrcode-generator/dist/qrcode.js','utf8');
-const LOGO=fs.existsSync('/home/claude/tools/logo_prueba.png')?fs.readFileSync('/home/claude/tools/logo_prueba.png'):null;
+// Logo de prueba: el archivo si existe; si no, un PNG pequeño hecho aquí (antes la prueba fallaba en una sesión nueva sin el archivo)
+const LOGO=fs.existsSync('/home/claude/tools/logo_prueba.png')?fs.readFileSync('/home/claude/tools/logo_prueba.png'):Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
 const b=await chromium.launch({executablePath:EXE});const errs=[],R=[],fallas=[];
 const ok=(c,t)=>{R.push((c?'OK   ':'FALLA')+' '+t);if(!c)fallas.push(t)};const info=t=>R.push('     '+t);
 async function page(w,q){const p=await b.newPage({viewport:{width:w,height:w<500?844:860},deviceScaleFactor:w<500?2:1});

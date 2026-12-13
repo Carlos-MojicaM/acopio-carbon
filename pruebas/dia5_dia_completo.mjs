@@ -169,7 +169,7 @@ for(let i=0;i<3;i++){const h=libres[i];await ph.click(`[data-cargar="${h}"]`);aw
   const c=await ph.evaluate(h=>__D.cargues_horno.find(c=>c.horno_id===h&&!c.fin),h);nuevos.push(c);const esp=Object.values(MEZ[i]).reduce((a,b)=>a+b,0)*1000;
   ok(c&&c.carbon_kg===esp,`Cargue ${i+1} (${c?c.numero:'?'}, ${h}): ${Object.entries(MEZ[i]).map(([t,v])=>t+' '+v+' t').join(' + ')} = ${esp/1000} t; pantalla "${tot.trim()}"`);if(!c){info(await toastTxt(ph));await cerrarHoja(ph)}}
 await hash(ph,'#hornos');await shot(ph,'07_hornos_cargados_1280',true);
-{const r=await ph.evaluate(async te=>{const o=__D.salidas_origen[0];const r=await window.supabase.createClient().from('viajes').update({pila_id:te}).eq('id',o.viaje_id);return[o.viaje_id,r.error?r.error.message:'PERMITIDO',__D.viajes.find(v=>v.id===o.viaje_id).pila_id!==te]},pilas.TE);
+{const r=await ph.evaluate(async te=>{const o=__D.salidas_origen.find(o=>__D.viajes.find(v=>v.id===o.viaje_id).pila_id!==te);const r=await window.supabase.createClient().from('viajes').update({pila_id:te}).eq('id',o.viaje_id);return[o.viaje_id,r.error?r.error.message:'PERMITIDO',__D.viajes.find(v=>v.id===o.viaje_id).pila_id!==te]},pilas.TE);
  ok(r[1]!=='PERMITIDO'&&r[2],`Mover de pila un viaje que ya tuvo salidas (${r[0]}): rechazado ("${r[1]}")`)}
 S=await snap(ph);await ph.close();
 

@@ -138,10 +138,20 @@ for(let t=0;t<4;t++){const pl=[0,1,2,3,4].map(k=>PLACAS[(t*5+k)%6]);
 R.push('--- 2) Patio: 3 cargues y 1 venta ---');
 const ph=await page(1280,'rol=patio',S);await hash(ph,'#patio');
 const pilas=await ph.evaluate(()=>Object.fromEntries(__D.pilas.filter(p=>p.acopio_id==='A1').map(p=>[p.tipo_id,p.id])));
-const saldoTE0=await ph.evaluate(id=>{const v=__D.viajes.filter(v=>v.pila_id===id&&v.peso_salida_kg!=null).reduce((a,v)=>a+v.peso_entrada_kg-v.peso_salida_kg,0);return v-__D.salidas_pila.filter(s=>s.pila_id===id).reduce((a,s)=>a+s.kg,0)},pilas.TE);
-// Orden del proceso: patio descarga ANTES del laboratorio, así que el viaje que resultó térmico (12) y el rechazado (19) quedan en la pila de su tipo declarado
+// Orden del proceso: patio descarga ANTES del laboratorio, así que el viaje que resultó térmico (13) y el rechazado (19) quedan en la pila de su tipo declarado
 const dondeQ=await ph.evaluate(ids=>ids.map(id=>{const v=__D.viajes.find(x=>x.id===id),p=__D.pilas.find(p=>p.id===v.pila_id),a=__D.analisis_lab.find(a=>a.viaje_id===id);return`${id}: declarado ${v.tipo_declarado}, análisis ${a.tipo_real} ${a.semaforo}, quedó en ${p&&p.nombre}`}),[ids[12],ids[18]]);
-dondeQ.forEach(t=>info('HALLAZGO '+t));info(`Saldo de la pila TE antes de la venta: ${(saldoTE0/1000).toFixed(1)} t`);
+dondeQ.forEach(t=>info('Después del laboratorio: '+t));
+const malBtn=await ph.$$eval('[data-asig]',x=>x.map(b=>b.dataset.asig));
+if(await ph.$('text=Pila distinta al análisis')){
+  ok(malBtn.includes(ids[12])&&malBtn.includes(ids[18]),'Patio muestra "Pila distinta al análisis" con el térmico y el rechazado ('+malBtn.length+' viajes)');
+  await ph.evaluate(()=>[...document.querySelectorAll('h3')].find(h=>/Pila distinta/.test(h.textContent)).scrollIntoView());await shot(ph,'05a_patio_pila_distinta_1280');
+  for(const id of [ids[12],ids[18]]){await ph.click(`[data-asig="${id}"]`);await ph.waitForTimeout(500)}
+  const pz=await ph.evaluate(ids=>ids.map(id=>__D.viajes.find(v=>v.id===id).pila_id),[ids[12],ids[18]]);
+  ok(pz.every(x=>x===pilas.TE),'Térmico y rechazado movidos a la Pila TE: '+(await toastTxt(ph)).slice(0,90));
+}else info('HALLAZGO: la App no ofrece mover a su pila los viajes que el laboratorio clasificó distinto (térmico y rechazado quedan en la pila MV)');
+const saldoTE0=await ph.evaluate(id=>{const v=__D.viajes.filter(v=>v.pila_id===id&&v.peso_salida_kg!=null).reduce((a,v)=>a+v.peso_entrada_kg-v.peso_salida_kg,0);return v-__D.salidas_pila.filter(s=>s.pila_id===id).reduce((a,s)=>a+s.kg,0)},pilas.TE);
+info(`Saldo de la pila TE antes de la venta: ${(saldoTE0/1000).toFixed(1)} t`);
+await hash(ph,'#patio');
 const vTE=await ph.evaluate(id=>__D.viajes.find(v=>v.id===id).pila_id,ids[12]),pilaVenta=saldoTE0>=12500?pilas.TE:vTE;
 if(pilaVenta!==pilas.TE)info('La pila TE no tiene carbón: la venta del térmico se registra desde la pila donde quedó el viaje térmico');
 await ph.click(`[data-sal="${pilaVenta}"]`);await ph.waitForTimeout(300);await ph.check('#fSal input[value=venta]');await ph.fill('#sT','12.5');await ph.fill('#sCl','Termoeléctrica Paipa (prueba)');await ph.fill('#sR','R-D5-001');await ph.fill('#sPl','XYZ123');
@@ -159,6 +169,8 @@ for(let i=0;i<3;i++){const h=libres[i];await ph.click(`[data-cargar="${h}"]`);aw
   const c=await ph.evaluate(h=>__D.cargues_horno.find(c=>c.horno_id===h&&!c.fin),h);nuevos.push(c);const esp=Object.values(MEZ[i]).reduce((a,b)=>a+b,0)*1000;
   ok(c&&c.carbon_kg===esp,`Cargue ${i+1} (${c?c.numero:'?'}, ${h}): ${Object.entries(MEZ[i]).map(([t,v])=>t+' '+v+' t').join(' + ')} = ${esp/1000} t; pantalla "${tot.trim()}"`);if(!c){info(await toastTxt(ph));await cerrarHoja(ph)}}
 await hash(ph,'#hornos');await shot(ph,'07_hornos_cargados_1280',true);
+{const r=await ph.evaluate(async te=>{const o=__D.salidas_origen[0];const r=await window.supabase.createClient().from('viajes').update({pila_id:te}).eq('id',o.viaje_id);return[o.viaje_id,r.error?r.error.message:'PERMITIDO',__D.viajes.find(v=>v.id===o.viaje_id).pila_id!==te]},pilas.TE);
+ ok(r[1]!=='PERMITIDO'&&r[2],`Mover de pila un viaje que ya tuvo salidas (${r[0]}): rechazado ("${r[1]}")`)}
 S=await snap(ph);await ph.close();
 
 /* ================= 6) Deshorne (administrador del acopio) ================= */

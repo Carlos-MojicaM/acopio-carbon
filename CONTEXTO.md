@@ -1,7 +1,7 @@
 # Contexto para continuar · App Acopio de Carbón
 
 Documento de traspaso entre sesiones. Léelo completo antes de tocar código.
-Última actualización: 12-12-2026 (v2.10: accesibilidad y diseño de las pruebas del día 4; v2.9: trazabilidad primero en entrar, consultas por páginas, tiempo real por viaje, horas de hornos).
+Última actualización: 13-12-2026 (pruebas día 5: Patio "Pila distinta al análisis" y recorrido Liquidados igual a Pagos; v2.10: gerente de empresa solo consulta Hornos; v2.9: trazabilidad primero en entrar, consultas por páginas, tiempo real por viaje, horas de hornos).
 
 ## Qué es
 App web multi-empresa para la **recepción de carbón metalúrgico en centros de acopio**:
@@ -58,6 +58,8 @@ Segunda ronda (commit d0a3e08, 06-12-2026): animaciones de entrada (clases `.ani
 
 Accesibilidad y diseño (12-12-2026, pruebas día 4, aprobado por Carlos): verde `--ok` más oscuro en Clara (#11733f) y Gris (#0f6235) para contraste AA; borde de contraste para BV en Oscura y TE en Clara/Gris (colores por tipo sin cambio); en escritorio, con 9 o más accesos el menú va sin íconos para que no se corten los nombres; en celular todo lo tocable mide ≥ 44 px; nombres accesibles (`aria-label`) en campos sin etiqueta; tablas `.scroll` con `tabindex=0`; Empresa con tarjetas de cifras (`.kpis.emp`) que no se desbordan. Prueba: `pruebas/dia4_accesibilidad.mjs` (axe-core: 0 errores). Aislamiento entre empresas probado en la base local: 0 fugas (`pruebas/sql/aislamiento_dia4.sql`). Decisiones de Carlos (12-12-2026): AV naranja #c96a10 en Clara y Gris (Oscura sigue #f28c28); nombres largos de proveedor en hasta 2 líneas; **el gerente de la empresa solo consulta Hornos** (App sin botones de cargar/agregar/deshornar; en la base `supabase/v2_10_gerente_empresa_hornos.sql`, repetible, va después de v2.9; prueba `pruebas/sql/gerente_empresa_hornos_v2_10.sql`).
 
+Pruebas día 5 (13-12-2026, publicado con aprobación de Carlos): día completo con los 9 roles en el simulador (`pruebas/dia5_dia_completo.mjs`, 73 revisiones): recibido = en pilas + salidas + sin pila, carbón de cada cargue = suma de orígenes, liquidado = suma a mano, 0 estados imposibles. Como el patio descarga antes del laboratorio, Patio muestra **"Pila distinta al análisis"** (viajes de los últimos 3 días sin liquidar cuyo análisis no corresponde a su pila; rechazado → se sugiere Pila TE) con "Mover aquí" (la base impide mover viajes con salidas o liquidados). El recorrido del gerente cuenta "Liquidados: faltan" igual que Pagos (con pila o rechazado). Pruebas: axe-core fijo en 4.10.3 (con 4.14 hay 105 avisos de nombre accesible y 24 de contraste sobre donas: pendiente). Informe: `claude/Pruebas_5_dias_Informe_final.md` en el proyecto.
+
 ## Pendientes conocidos
 - Confirmar que Carlos ejecutó `actualizar_a_v2_4.sql` en Supabase (si no, la App falla con "precio_ton does not exist").
 - Báscula real: falta marca/modelo de báscula e indicador y nombre del software (agente en el PC de la báscula reemplaza `BasculaSimulada`).
@@ -65,6 +67,7 @@ Accesibilidad y diseño (12-12-2026, pruebas día 4, aprobado por Carlos): verde
 - WhatsApp automático (API oficial), recuperación de contraseña por correo, liquidar viajes de más de 30 días.
 - **Supabase Pro antes de producción** (el plan Free no tiene copias de seguridad; 500 MB y 5 GB de descarga/mes). Carlos debe correr `v2_9_hornos_y_trazabilidad.sql` (pendiente al 11-12-2026) y luego `v2_10_gerente_empresa_hornos.sql` (pendiente al 12-12-2026) en Supabase.
 - Fase siguiente del proyecto: mezclas recomendadas para hornos, despacho de coque a clientes.
+- Decidir a qué pila va el carbón rechazado (hoy se sugiere Pila TE) y la accesibilidad con axe-core 4.14.
 - Parámetros reales de los hornos (tipo, capacidad, tiempo de coquización). Método de trazabilidad: decidido el 11-12-2026, primero en entrar, primero en salir.
 
 ## Pruebas del rediseño

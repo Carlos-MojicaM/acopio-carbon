@@ -143,7 +143,7 @@ function datosGerente(){
     {k:'pila',n:'Descargados en pila',vs:vs.filter(v=>v.pila),falta:vs.filter(v=>!v.pila),fl:'sin pila'},
     {k:'lab',n:'Con análisis de laboratorio',vs:vs.filter(v=>v.lab),falta:vs.filter(v=>!v.lab),fl:'sin análisis'},
     {k:'salida',n:'Con pesaje de salida',vs:done,falta:vs.filter(v=>v.ps==null),fl:'sin pesaje de salida'},
-    {k:'liq',n:'Liquidados',vs:vs.filter(v=>v.liq),falta:done.filter(v=>v.lab&&!v.liq),fl:'por liquidar'},
+    {k:'liq',n:'Liquidados',vs:vs.filter(v=>v.liq),falta:done.filter(v=>v.lab&&!v.liq&&(v.pila||v.lab.sem==='R')),fl:'por liquidar'},
     {k:'pag',n:'Pagados',vs:vs.filter(v=>v.liq&&pag.has(v.liq)),falta:vs.filter(v=>v.liq&&!pag.has(v.liq)),fl:'liquidados sin pagar'}];
   return{t,vs,done,etapas};
 }

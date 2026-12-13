@@ -52,6 +52,11 @@ select pg_temp.probar('patio', 'agregar 25 t (pasa de 120 t)', format('insert in
 select pg_temp.probar('patio', 'agregar 20 t (justo 120 t)', format('insert into salidas_pila(acopio_id, pila_id, kg, destino, cargue_id) values (%L, %L, 20000, ''horno'', %L)', current_setting('t.a1'), current_setting('t.p'), current_setting('t.c')), 'permitido');
 select 'carbón en el cargue (debe ser 120000)', carbon_kg from cargues_horno where id = current_setting('t.c')::uuid;
 -- 3. Reglas del día del análisis
+-- Viaje propio sin análisis (la demo puede no tener ninguno pendiente, p. ej. temprano en la mañana)
+insert into viajes(acopio_id, placa, proveedor_id, mina_id, tipo_declarado, peso_entrada_kg, peso_salida_kg, hora_salida)
+select ve.acopio_id, ve.placa, ve.proveedor_id, ve.mina_id, 'MV', 40000, 12500, now() from vehiculos ve join proveedores p on p.id = ve.proveedor_id join minas m on m.id = ve.mina_id
+where ve.acopio_id = current_setting('t.a1')::uuid and ve.placa <> current_setting('t.pl') and p.rucom_vence >= current_date and m.titulo_vence >= current_date
+  and not exists (select 1 from viajes x where x.placa = ve.placa and x.peso_salida_kg is null) order by ve.placa limit 1;
 select set_config('t.v', (select v.id from viajes v left join analisis_lab a on a.viaje_id = v.id where v.acopio_id = current_setting('t.a1')::uuid and a.viaje_id is null and v.liquidacion_id is null and v.placa <> current_setting('t.pl') order by v.hora_entrada desc limit 1), false);
 select pg_temp.probar('laboratorio', 'analizar (humedad 10,5)', format('insert into analisis_lab(viaje_id, humedad, cenizas, volatiles, azufre, poder_calorifico, fsi) values (%L, 10.5, 8, 27, 0.7, 7500, 7)', current_setting('t.v')), 'permitido');
 select 'castigo inicial', castigo_pct, precio_ton, reglas_usadas->>'castigo_humedad_por_punto' from analisis_lab where viaje_id = current_setting('t.v');

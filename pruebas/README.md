@@ -48,3 +48,7 @@ Los scripts esperan la App en `/home/claude/acopio-carbon` y escriben capturas e
 - `sql/reglas_v2_8_prueba.sql` crea su propio viaje sin análisis (antes fallaba si se corría temprano).
 - `dia4_empresa_superadmin.mjs` crea un logo de prueba si no existe `logo_prueba.png`.
 - `package.json` fija axe-core 4.10.3 (la versión con la que se midió el día 4). Con axe-core 4.14 aparecen reglas más estrictas: 105 avisos de "nombre accesible distinto al texto visible" (botón de cuenta, WhatsApp, etapas) y 24 de contraste en el texto sobre las donas y anillos; quedan como pendiente.
+
+## Acceso para dueños de mina e ingenieros (rol "minero", v2.11)
+- `minero.mjs`: el administrador crea un dueño (proveedor) y un ingeniero (una mina), "Enviar acceso" por WhatsApp (enlace y correo, sin contraseña); el dueño y el ingeniero ven solo "Mis viajes": viajes, rechazos y castigos con motivo, liquidaciones y valor por viaje, igual a la cuenta a mano, sin entrar a otras pantallas. El simulador acepta `rol=minero&prov=P2&mina=M9`.
+- `sql/minero_v2_11.sql`: con `supabase/v2_11_acceso_minero.sql` en la base local: el minero no lee ninguna tabla directo (todo en 0), sus funciones devuelven solo su proveedor o su mina, la liquidación cuadra al peso y no puede registrar viajes ni marcar pagos.

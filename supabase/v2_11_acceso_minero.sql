@@ -1,10 +1,30 @@
 -- v2.11 · Acceso para dueños de mina e ingenieros (rol "minero"). Repetible. Va después de v2.10.
 -- Decisiones de Carlos (15-12-2026):
+--   * minas, proveedores, vehículos y usuarios de mina los crea y cambia SOLO el administrador de la empresa
+--     (y el superadministrador); el administrador del acopio, gerente, contabilidad y báscula solo los consultan;
 --   * el usuario queda amarrado a un PROVEEDOR del acopio; si además se le asigna una MINA, solo ve esa mina;
 --   * ve sus viajes, los rechazos y castigos con el motivo y el %, y el valor liquidado por viaje y por liquidación;
 --   * no ve el resto del análisis, las especificaciones internas, otros proveedores ni ninguna otra pantalla.
 -- Cómo: el rol "minero" no aparece en ninguna regla de las tablas (no puede leer ni cambiar nada directo);
 -- todo lo que ve sale de 3 funciones que filtran por su proveedor y su mina y devuelven solo esas columnas.
+
+-- 0. Administrador de la empresa dueña del acopio (o superadministrador)
+create or replace function public.es_admin_empresa_de(ac uuid) returns boolean language sql stable security definer set search_path = public as $$
+  select public.es_super() or exists (
+    select 1 from perfiles p join acopios a on a.id = ac join empresas e on e.id = a.empresa_id
+    where p.id = auth.uid() and p.activo and p.rol = 'admin_empresa' and p.empresa_id = a.empresa_id and a.activo and e.activo)
+$$;
+revoke all on function public.es_admin_empresa_de(uuid) from public, anon;
+grant execute on function public.es_admin_empresa_de(uuid) to authenticated;
+
+-- Proveedores, minas y vehículos: todos los del acopio los ven (como antes); solo el administrador de la empresa los crea o cambia
+drop policy if exists proveedores_editar on public.proveedores;
+drop policy if exists minas_editar on public.minas;
+drop policy if exists vehiculos_editar on public.vehiculos;
+drop policy if exists vehiculos_bascula on public.vehiculos;
+create policy proveedores_editar on public.proveedores for all to authenticated using (public.es_admin_empresa_de(acopio_id)) with check (public.es_admin_empresa_de(acopio_id));
+create policy minas_editar on public.minas for all to authenticated using (public.es_admin_empresa_de(acopio_id)) with check (public.es_admin_empresa_de(acopio_id));
+create policy vehiculos_editar on public.vehiculos for all to authenticated using (public.es_admin_empresa_de(acopio_id)) with check (public.es_admin_empresa_de(acopio_id));
 
 -- 1. Usuario minero: rol nuevo, proveedor obligatorio y mina opcional
 alter table public.perfiles add column if not exists proveedor_id uuid references public.proveedores(id) on delete cascade;
@@ -24,6 +44,10 @@ alter table public.perfiles add constraint perfiles_minero check (
 -- El proveedor debe ser del mismo acopio y la mina de ese proveedor
 create or replace function public.perfil_minero_coherente() returns trigger language plpgsql security definer set search_path = public as $$
 begin
+  if auth.uid() is not null and (new.rol = 'minero' or (tg_op = 'UPDATE' and old.rol = 'minero'))
+     and not public.es_admin_empresa_de(new.acopio_id) then
+    raise exception 'Solo el administrador de la empresa crea o cambia usuarios de mina';
+  end if;
   if new.rol = 'minero' then
     if not exists (select 1 from proveedores where id = new.proveedor_id and acopio_id = new.acopio_id) then
       raise exception 'El proveedor no pertenece a este acopio';

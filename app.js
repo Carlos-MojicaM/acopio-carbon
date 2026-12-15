@@ -282,7 +282,7 @@ function resumenWa(){
 
 function vBascula(){
   const ve=V(bState.placa),dentro=DB.viajes.filter(v=>v.ps==null);let info='',sal='';
-  if(bState.modo==='entrada'&&bState.placa&&!ve)info=`<div class="block aviso">La placa ${esc(bState.placa)} no está registrada.</div>${ed('vehiculos')?'<button class="dark" id="regV">Registrar vehículo nuevo</button>':'<p class="mut">Pide al administrador de la empresa que registre el vehículo; luego vuelve a escribir la placa.</p>'}`;
+  if(bState.modo==='entrada'&&bState.placa&&!ve)info=`<div class="block aviso">La placa ${esc(bState.placa)} no está registrada.</div>${ed('vehiculos')?'<button class="dark" id="regV">Registrar vehículo nuevo</button>':'<p class="mut">Báscula o el administrador de la empresa registran el vehículo; luego vuelve a escribir la placa.</p>'}`;
   if(bState.modo==='entrada'&&ve){
     const p=P(ve.prov),minas=DB.minas.filter(m=>m.prov===p.id);if(!bState.mina)bState.mina=ve.mina||(minas[0]&&minas[0].id);const m=M(bState.mina);if(!bState.tipo||!m.tipos.includes(bState.tipo))bState.tipo=m.def||m.tipos[0];
     const bl=bloqueo(p.id,m.id),ad=dentro.find(v=>v.placa===ve.placa);if(ad)bl.push('el vehículo ya está adentro (viaje '+ad.id+', entró a las '+ad.hora+'). Registra primero su pesaje de salida');
@@ -439,10 +439,10 @@ async function verLiquidacion(id){
 /* ============ Datos por rol: cada rol llena lo suyo (igual que los permisos de Supabase v2.5) ============ */
 const DATOS={proveedores:['admin','gerente','contabilidad'],minas:['admin','gerente','contabilidad'],vehiculos:['admin','gerente','bascula'],
   precios:['admin','gerente'],calidad:['admin','gerente','laboratorio'],reglas:['admin','gerente','laboratorio'],pilas:['admin','gerente','patio'],hornos:['admin'],meta:['admin','gerente'],pruebas:['admin','gerente']};
-// v2.11 (decisión de Carlos): proveedores, minas y vehículos los crea y cambia solo el administrador de la empresa (o el superadmin);
-// los roles del acopio que antes los editaban ahora solo los consultan.
+// v2.11 (decisión de Carlos): proveedores y minas los crea y cambia solo el administrador de la empresa (o el superadmin);
+// los vehículos también Báscula (registra vehículo, peso y origen en la entrada). Los demás roles del acopio solo los consultan.
 const EMP_DATOS=['proveedores','minas','vehiculos'],esAdminEmp=()=>!!YO&&['superadmin','admin_empresa'].includes(YO.rol);
-const ed=k=>EMP_DATOS.includes(k)?esAdminEmp():(DATOS[k]||[]).includes(rolAc());
+const ed=k=>EMP_DATOS.includes(k)?esAdminEmp()||(k==='vehiculos'&&rolAc()==='bascula'):(DATOS[k]||[]).includes(rolAc());
 const ve=k=>ed(k)||(EMP_DATOS.includes(k)&&(DATOS[k]||[]).includes(rolAc()));
 function pendientes(){const r=[],tp=DB.tipos||[];
   if(ed('proveedores'))r.push(['fx-prov','Registrar al menos un proveedor con su RUCOM',DB.proveedores.length>0]);
@@ -477,7 +477,7 @@ function _vMaestros(){
   <select name="def" aria-label="Tipo habitual de la mina">${DB.tipos.map(t=>`<option value="${t.id}">Tipo habitual: ${esc(t.nombre)}</option>`).join('')}</select><input name="vence" type="date" required aria-label="Título vence"><button class="dark">Agregar mina</button></form>`:''}<p class="demo">En negrita, el tipo que se propone por defecto en la báscula.</p></details>`:''}
   ${ve('vehiculos')?`<details class="card" id="fx-veh" ${rolAc()==='bascula'?'open':''}><summary>${svg('bascula')}Vehículos (${DB.vehiculos.length})</summary><div class="scroll" tabindex="0"><table class="stack"><thead><tr><th>Placa</th><th>Clase</th><th class="num">Tara</th><th>Proveedor</th><th>Mina habitual</th><th>QR</th></tr></thead><tbody>
   ${DB.vehiculos.map(v=>`<tr><td><b>${esc(v.placa)}</b></td><td>${esc(v.clase)}</td><td class="num">${fKg(v.tara)}</td><td>${esc(P(v.prov).nombre)}</td><td>${esc(M(v.mina).nombre)}</td><td><button data-qrv="${esc(v.placa)}">Ver sticker</button></td></tr>`).join('')||'<tr><td colspan="6" class="mut">Sin vehículos.</td></tr>'}</tbody></table></div>
-  ${ed('vehiculos')?'<div class="row" style="margin-top:10px"><button class="dark" id="addV">Agregar vehículo</button></div>':'<p class="demo">Los vehículos los registra y cambia el administrador de la empresa.</p>'}</details>`:''}
+  ${ed('vehiculos')?'<div class="row" style="margin-top:10px"><button class="dark" id="addV">Agregar vehículo</button></div>':'<p class="demo">Los vehículos los registra Báscula o el administrador de la empresa.</p>'}</details>`:''}
   ${ed('precios')||ed('calidad')?`<details class="card" id="fx-esp" ${rolAc()==='laboratorio'?'open':''}><summary>${svg('laboratorio')}Tipos de carbón${ed('calidad')?', especificación':''}${ed('precios')?' y precio':''}</summary><div class="scroll" tabindex="0"><table><thead><tr><th>Tipo</th>${ed('precios')?'<th class="num">Precio $/t</th>':''}<th class="num">Humedad máx.</th><th class="num">Cenizas máx.</th><th class="num">Azufre máx.</th><th class="num">FSI mín.</th></tr></thead><tbody>
   ${DB.tipos.map(t=>`<tr><td><i class="sw ${cTipo(t.id)}"></i>${esc(t.nombre)}</td>${[['precio_ton',t.precio],['humedad_max',t.spec.hum],['cenizas_max',t.spec.cen],['azufre_max',t.spec.az],['fsi_min',t.spec.fsi]].filter(([k])=>k!=='precio_ton'||ed('precios')).map(([k,v])=>`<td><input type="number" step="any" data-tp="${t.id}" data-k="${k}" value="${v}" aria-label="${esc(t.nombre)}: ${k.replace('_',' ')}" style="min-width:90px;text-align:right" ${(k==='precio_ton'?ed('precios'):ed('calidad'))?'':'disabled'}></td>`).join('')}</tr>`).join('')}</tbody></table></div>
   <p class="demo">Valores iniciales de prueba: cámbialos por los reales. Los cambios aplican a los viajes que se analicen desde ahora; los ya analizados conservan su precio y castigo.</p></details>`:''}

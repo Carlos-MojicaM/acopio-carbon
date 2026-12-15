@@ -82,10 +82,10 @@ select set_config('t.pb', (select id::text from pilas where acopio_id = pg_temp.
 select set_config('t.pa', (select p.id::text from pilas p join pilas_saldo s on s.pila_id=p.id where p.acopio_id = pg_temp.v('a1')::uuid and p.tipo_id='MV' order by s.entradas_kg-s.salidas_kg desc limit 1), false);
 
 \echo === 1. La empresa 2 trabaja con sus propios usuarios (deben quedar PERMITIDO)
--- v2.11: proveedores, minas y vehículos los crea el administrador de la empresa
+-- v2.11: proveedores y minas los crea el administrador de la empresa (los vehículos, Báscula)
 select pg_temp.probar('B.admin_emp','proveedor de Tunja',format($q$insert into proveedores(acopio_id,nombre,nit,rucom,rucom_vence) values(%L,'Minas de Tunja','901000111','RUC-T1',current_date+200) returning id$q$,pg_temp.v('b1')),'permitido','provb');
 select pg_temp.probar('B.admin_emp','mina de Tunja',format($q$insert into minas(acopio_id,proveedor_id,nombre,titulo,municipio,titulo_vence,tipos,tipo_defecto) values(%L,%L,'Mina Tunja','TIT-T1','Tunja',current_date+300,'{MV}','MV') returning id$q$,pg_temp.v('b1'),pg_temp.v('provb')),'permitido','minab');
-select pg_temp.probar('B.admin_emp','4 vehículos de Tunja',format($q$insert into vehiculos(acopio_id,placa,proveedor_id,mina_id,tara_kg,clase) select %L,'TUN00'||g,%L,%L,12000,'Doble troque' from generate_series(1,4) g$q$,pg_temp.v('b1'),pg_temp.v('provb'),pg_temp.v('minab')),'permitido');
+select pg_temp.probar('B.bascula','4 vehículos de Tunja',format($q$insert into vehiculos(acopio_id,placa,proveedor_id,mina_id,tara_kg,clase) select %L,'TUN00'||g,%L,%L,12000,'Doble troque' from generate_series(1,4) g$q$,pg_temp.v('b1'),pg_temp.v('provb'),pg_temp.v('minab')),'permitido');
 select pg_temp.probar('B.bascula','entrada de 4 camiones',format($q$insert into viajes(acopio_id,placa,proveedor_id,mina_id,tipo_declarado,peso_entrada_kg) select %L,'TUN00'||g,%L,%L,'MV',30000+g*100 from generate_series(1,4) g$q$,pg_temp.v('b1'),pg_temp.v('provb'),pg_temp.v('minab')),'permitido');
 select pg_temp.probar('B.bascula','salida de los 4',format($q$update viajes set peso_salida_kg=12000, hora_salida=now() where acopio_id=%L$q$,pg_temp.v('b1')),'permitido');
 select pg_temp.probar('B.patio','descargar en la pila MV',format($q$update viajes set pila_id=%L where acopio_id=%L$q$,pg_temp.v('pb'),pg_temp.v('b1')),'permitido');
@@ -97,8 +97,8 @@ select pg_temp.probar('B.patio','15 t de la pila al cargue',format($q$insert int
 select pg_temp.probar('B.contabilidad','liquidación del proveedor',format($q$select cerrar_liquidacion(%L,%L,current_date-1,current_date)$q$,pg_temp.v('b1'),pg_temp.v('provb')),'permitido','liqb');
 select set_config('t.vb', (select id from viajes where acopio_id = pg_temp.v('b1')::uuid order by id limit 1), false);
 -- un 5º camión de Tunja pesado a la entrada y a la salida, sin pila ni análisis (para las pruebas de mezclar pilas y análisis)
-select pg_temp.probar('B.admin_emp','5º vehículo (v2.11: lo registra el administrador de la empresa)',format($q$insert into vehiculos(acopio_id,placa,proveedor_id,mina_id,tara_kg,clase) values(%L,'TUN005',%L,%L,12000,'Doble troque')$q$,pg_temp.v('b1'),pg_temp.v('provb'),pg_temp.v('minab')),'permitido');
-select pg_temp.probar('B.bascula','5º camión (sin pila ni análisis)',format($q$insert into viajes(acopio_id,placa,proveedor_id,mina_id,tipo_declarado,peso_entrada_kg,peso_salida_kg) values(%L,'TUN005',%L,%L,'MV',31000,12000) returning id$q$,pg_temp.v('b1'),pg_temp.v('provb'),pg_temp.v('minab')),'permitido','vb5');
+select pg_temp.probar('B.bascula','5º vehículo y camión (sin pila ni análisis)',format($q$with v as (insert into vehiculos(acopio_id,placa,proveedor_id,mina_id,tara_kg,clase) values(%L,'TUN005',%L,%L,12000,'Doble troque') returning acopio_id)
+  insert into viajes(acopio_id,placa,proveedor_id,mina_id,tipo_declarado,peso_entrada_kg,peso_salida_kg) select acopio_id,'TUN005',%L,%L,'MV',31000,12000 from v returning id$q$,pg_temp.v('b1'),pg_temp.v('provb'),pg_temp.v('minab'),pg_temp.v('provb'),pg_temp.v('minab')),'permitido','vb5');
 -- Lo mismo mínimo en Samacá (E1) para la prueba al revés
 select pg_temp.probar('patio','Samacá: venta de 10 t',format($q$insert into salidas_pila(acopio_id,pila_id,kg,destino,cliente) values(%L,%L,10000,'venta','Cliente Samacá') returning id$q$,pg_temp.v('a1'),pg_temp.v('pa')),'permitido','sala');
 select set_config('t.ha', (select id::text from hornos h where acopio_id = pg_temp.v('a1')::uuid and not exists(select 1 from cargues_horno c where c.horno_id=h.id and c.fin is null) order by nombre limit 1), false);

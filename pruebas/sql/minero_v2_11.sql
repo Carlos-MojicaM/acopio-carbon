@@ -21,13 +21,13 @@ declare n bigint; r text; begin
   exception when others then reset role; r := 'bloqueado: '||left(sqlerrm,90); end;
   return prueba||' | '||r||' | esperado: '||esperado; end $$;
 
-select '=== 0. Minas, proveedores y vehículos: solo el administrador de la empresa los crea o cambia';
+select '=== 0. Minas y proveedores: solo el administrador de la empresa; vehículos: también Báscula';
 select pg_temp.p(u, r||' crea un proveedor', format('insert into proveedores(acopio_id,nombre,nit,rucom,rucom_vence) values (%L,''Prov ''||%L,''9''||%L,''R'',current_date+90)',current_setting('t.a1'),r,r), e)
   from (values ('00000000-0000-0000-0000-000000000001','admin del acopio','bloqueado'),('00000000-0000-0000-0000-000000000002','gerente','bloqueado'),('00000000-0000-0000-0000-000000000006','contabilidad','bloqueado'),('00000000-0000-0000-0000-000000000103','admin de la empresa','permitido')) x(u,r,e);
 select pg_temp.p(u, r||' crea una mina', format('insert into minas(acopio_id,proveedor_id,nombre,titulo,municipio,titulo_vence,tipos,tipo_defecto) values (%L,%L,''Mina ''||%L,''T-1'',''Samacá'',current_date+300,array[''MV''],''MV'')',current_setting('t.a1'),current_setting('t.pr'),r), e)
   from (values ('00000000-0000-0000-0000-000000000001','admin del acopio','bloqueado'),('00000000-0000-0000-0000-000000000006','contabilidad','bloqueado'),('00000000-0000-0000-0000-000000000103','admin de la empresa','permitido')) x(u,r,e);
 select pg_temp.p(u, r||' registra un vehículo', format('insert into vehiculos(acopio_id,placa,proveedor_id,mina_id,tara_kg,clase) values (%L,''ZX''||%L,%L,%L,12000,''Doble troque'')',current_setting('t.a1'),n,current_setting('t.pr'),current_setting('t.mi')), e)
-  from (values ('00000000-0000-0000-0000-000000000003','báscula','bloqueado','101'),('00000000-0000-0000-0000-000000000001','admin del acopio','bloqueado','102'),('00000000-0000-0000-0000-000000000103','admin de la empresa','permitido','103')) x(u,r,e,n);
+  from (values ('00000000-0000-0000-0000-000000000003','báscula','permitido','101'),('00000000-0000-0000-0000-000000000001','admin del acopio','bloqueado','102'),('00000000-0000-0000-0000-000000000103','admin de la empresa','permitido','103')) x(u,r,e,n);
 select pg_temp.p('00000000-0000-0000-0000-000000000001','admin del acopio cambia el RUCOM de un proveedor',format('update proveedores set rucom_vence=current_date+400 where id=%L',current_setting('t.pr')),'sin efecto');
 select 'báscula y admin del acopio siguen viendo', (select count(*) from proveedores where acopio_id=current_setting('t.a1')::uuid);
 select '=== 1. Crear usuarios mineros (solo el administrador de la empresa)';

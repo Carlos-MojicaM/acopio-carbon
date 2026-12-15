@@ -1,7 +1,8 @@
 -- v2.11 · Acceso para dueños de mina e ingenieros (rol "minero"). Repetible. Va después de v2.10.
 -- Decisiones de Carlos (15-12-2026):
---   * minas, proveedores, vehículos y usuarios de mina los crea y cambia SOLO el administrador de la empresa
---     (y el superadministrador); el administrador del acopio, gerente, contabilidad y báscula solo los consultan;
+--   * minas, proveedores y usuarios de mina los crea y cambia SOLO el administrador de la empresa (y el superadministrador);
+--     los vehículos, además, Báscula (registra vehículo, peso y origen en el evento de entrada);
+--     el administrador del acopio, gerente y contabilidad solo los consultan;
 --   * el usuario queda amarrado a un PROVEEDOR del acopio; si además se le asigna una MINA, solo ve esa mina;
 --   * ve sus viajes, los rechazos y castigos con el motivo y el %, y el valor liquidado por viaje y por liquidación;
 --   * no ve el resto del análisis, las especificaciones internas, otros proveedores ni ninguna otra pantalla.
@@ -17,14 +18,15 @@ $$;
 revoke all on function public.es_admin_empresa_de(uuid) from public, anon;
 grant execute on function public.es_admin_empresa_de(uuid) to authenticated;
 
--- Proveedores, minas y vehículos: todos los del acopio los ven (como antes); solo el administrador de la empresa los crea o cambia
+-- Proveedores, minas y vehículos: todos los del acopio los ven (como antes); los crea o cambia el administrador de la empresa
+-- (los vehículos también Báscula)
 drop policy if exists proveedores_editar on public.proveedores;
 drop policy if exists minas_editar on public.minas;
 drop policy if exists vehiculos_editar on public.vehiculos;
 drop policy if exists vehiculos_bascula on public.vehiculos;
 create policy proveedores_editar on public.proveedores for all to authenticated using (public.es_admin_empresa_de(acopio_id)) with check (public.es_admin_empresa_de(acopio_id));
 create policy minas_editar on public.minas for all to authenticated using (public.es_admin_empresa_de(acopio_id)) with check (public.es_admin_empresa_de(acopio_id));
-create policy vehiculos_editar on public.vehiculos for all to authenticated using (public.es_admin_empresa_de(acopio_id)) with check (public.es_admin_empresa_de(acopio_id));
+create policy vehiculos_editar on public.vehiculos for all to authenticated using (public.es_admin_empresa_de(acopio_id) or public.puede(acopio_id, array['bascula'])) with check (public.es_admin_empresa_de(acopio_id) or public.puede(acopio_id, array['bascula']));
 
 -- 1. Usuario minero: rol nuevo, proveedor obligatorio y mina opcional
 alter table public.perfiles add column if not exists proveedor_id uuid references public.proveedores(id) on delete cascade;

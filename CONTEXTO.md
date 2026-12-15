@@ -65,7 +65,7 @@ Pruebas día 5 (13-12-2026, publicado con aprobación de Carlos): día completo 
 - Báscula real: falta marca/modelo de báscula e indicador y nombre del software (agente en el PC de la báscula reemplaza `BasculaSimulada`).
 - Tabla real de precios, castigos y bonificaciones.
 - WhatsApp automático (API oficial), recuperación de contraseña por correo, liquidar viajes de más de 30 días.
-- **Supabase Pro antes de producción** (el plan Free no tiene copias de seguridad; 500 MB y 5 GB de descarga/mes). Carlos debe correr `v2_9_hornos_y_trazabilidad.sql` (pendiente al 11-12-2026) y luego `v2_10_gerente_empresa_hornos.sql` (pendiente al 12-12-2026) en Supabase.
+- **Supabase Pro antes de producción** (el plan Free no tiene copias de seguridad; 500 MB y 5 GB de descarga/mes). `v2_9_hornos_y_trazabilidad.sql` y `v2_10_gerente_empresa_hornos.sql` ya corridos en Supabase por Carlos (15-12-2026; comprobado: funciones, triggers e índices presentes y reparto "primero en entrar").
 - Fase siguiente del proyecto: mezclas recomendadas para hornos, despacho de coque a clientes.
 - Decidir a qué pila va el carbón rechazado (hoy se sugiere Pila TE) y la accesibilidad con axe-core 4.14.
 - Parámetros reales de los hornos (tipo, capacidad, tiempo de coquización). Método de trazabilidad: decidido el 11-12-2026, primero en entrar, primero en salir.

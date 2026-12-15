@@ -61,8 +61,11 @@ if(modo==='A'||modo==='todo'){
  // Placa nueva
  await p.fill('#inPl','zzz 999');await p.click('#btnPl');await p.waitForTimeout(250);
  ok(/no está registrada/.test(await p.textContent('.block.aviso')),'Placa nueva ZZZ999 avisa que no está registrada');
- await p.click('#regV');await p.waitForTimeout(250);await p.fill('#fV input[name=tara]','11800');await p.selectOption('#fV select[name=clase]','Sencillo');await p.selectOption('#fV select[name=mina]','M0');await p.click('#fV button.pri');await p.waitForTimeout(500);
- ok(await D(p,()=>!!__D.vehiculos.find(v=>v.placa==='ZZZ999'&&v.tara_kg===11800)),'Vehículo ZZZ999 registrado con tara 11.800 kg');
+ // v2.11 (decisión de Carlos): Báscula ya no registra vehículos; lo hace el administrador de la empresa
+ ok(!(await p.$('#regV'))&&/administrador de la empresa/.test(await p.textContent('#view')),'Báscula no registra el vehículo nuevo: pide al administrador de la empresa');
+ await D(p,()=>{__D.vehiculos.push({acopio_id:'A1',placa:'ZZZ999',proveedor_id:'P0',mina_id:'M0',tara_kg:11800,clase:'Sencillo'})});// lo registra el administrador de la empresa
+ await p.fill('#inPl','');await p.fill('#inPl','zzz 999');await p.click('#btnPl');await p.waitForTimeout(250);
+ ok(await D(p,()=>!!__D.vehiculos.find(v=>v.placa==='ZZZ999'&&v.tara_kg===11800)),'Vehículo ZZZ999 registrado (por el administrador de la empresa) con tara 11.800 kg');
  if(await esperar(p,'#capE')){const peso=await p.evaluate(()=>+document.querySelector('#peso').textContent.replace(/\./g,''));await p.click('#capE');await p.waitForTimeout(350);const id=await p.$eval('#mbox .kv dd',d=>d.textContent);ok(peso>11800,'Entrada 15 ZZZ999: '+id+', '+peso+' kg');creados.push(id);await p.click('#mbox [data-close]')}else ok(false,'Entrada ZZZ999 no habilitó captura');
  ok(creados.length===15&&(await D(p,()=>__D.viajes.length))-antes===15,'15 viajes nuevos en la base ('+creados.length+')');
  // Doble entrada de un camión que ya está adentro

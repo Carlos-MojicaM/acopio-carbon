@@ -18,8 +18,14 @@ const shot=async(p,n,full=false)=>{await p.evaluate(()=>document.querySelectorAl
 const pesos=t=>+String(t).replace(/[^\d-]/g,'');
 process.on('unhandledRejection',e=>{console.log(R.join('\n'));console.log('EXCEPCIÓN',e);process.exit(1)});
 
-/* A) Administrador crea los usuarios */
-const pa=await page(1280,'rol=admin');await hash(pa,'#usuarios');
+/* A) Solo el administrador de la empresa crea minas, proveedores, vehículos y usuarios de mina */
+{const pq=await page(1280,'rol=admin');await hash(pq,'#usuarios');const o=await pq.$$eval('#uRol option',x=>x.map(o=>o.value));ok(!o.includes('minero'),'El administrador del ACOPIO no ofrece el rol Minero ('+o.join(', ')+')');
+ await hash(pq,'#maestros');await pq.evaluate(()=>document.querySelectorAll('details.card').forEach(d=>d.open=true));
+ const f=await pq.evaluate(()=>({fP:!!document.querySelector('#fP'),fM:!!document.querySelector('#fM'),addV:!!document.querySelector('#addV'),seccion:!!document.querySelector('#fx-prov'),fechas:[...document.querySelectorAll('[data-rv],[data-tv]')].every(i=>i.disabled)}));
+ ok(f.seccion&&!f.fP&&!f.fM&&!f.addV&&f.fechas,'Administrador del acopio: ve proveedores, minas y vehículos pero no los crea ni cambia '+JSON.stringify(f));await shot(pq,'A0_datos_admin_acopio_1280');await pq.close()}
+{const pb=await page(390,'rol=bascula');await pb.fill('#inPl','QQQ999');await pb.click('#btnPl');await pb.waitForTimeout(600);const t=await pb.$eval('#view',x=>x.innerText);ok(!(await pb.$('#regV'))&&/administrador de la empresa/.test(t),'Báscula con placa nueva: no registra el vehículo, pide al administrador de la empresa');await pb.close()}
+const pa=await page(1280,'rol=admin_empresa');await hash(pa,'#usuarios');
+{await hash(pa,'#maestros');const f=await pa.evaluate(()=>!!document.querySelector('#fP')&&!!document.querySelector('#fM')&&!!document.querySelector('#addV'));ok(f,'Administrador de la EMPRESA: crea proveedores, minas y vehículos');await hash(pa,'#usuarios')}
 const opc=await pa.$$eval('#uRol option',x=>x.map(o=>o.value));ok(opc.includes('minero'),'Usuarios ofrece el rol Minero ('+opc.join(', ')+')');
 ok(!(await pa.isVisible('#uProv')),'Proveedor y mina ocultos mientras el rol no es Minero');
 await pa.selectOption('#uRol','minero');await pa.waitForTimeout(150);ok(await pa.isVisible('#uProv'),'Al elegir Minero aparecen Proveedor y Mina');
@@ -43,7 +49,7 @@ await pa.click('#mbox [data-close]').catch(()=>{});await pa.waitForTimeout(300);
 const filaTxt=await pa.$$eval('.per',x=>x.map(e=>e.innerText.replace(/\s+/g,' ')).filter(t=>/Prueba/.test(t)));info('Filas: '+filaTxt.join(' || '));
 ok(filaTxt.some(t=>/Dueño Prueba.*todas sus minas/.test(t))&&filaTxt.some(t=>/Ingeniero Prueba/.test(t)),'La lista muestra proveedor y mina de cada minero');
 const envBtns=await pa.$$eval('[data-uenv]',x=>x.length);ok(envBtns>0,'Cada usuario activo tiene "Enviar acceso" ('+envBtns+')');
-await pa.click(`[data-uenv="U2"]`);await pa.waitForTimeout(300);const mb=await pa.$eval('#txAcceso',x=>x.value);ok(/la báscula/.test(mb),'"Enviar acceso" a Báscula dice qué verá: '+mb.split('\n').find(l=>/Verás/.test(l)));
+await pa.click(`[data-uenv="U2"]`).catch(()=>{});await pa.waitForTimeout(300);const mb=await pa.$eval('#txAcceso',x=>x.value);ok(/la báscula/.test(mb),'"Enviar acceso" a Báscula dice qué verá: '+mb.split('\n').find(l=>/Verás/.test(l)));
 await pa.click('#mbox [data-close]');await shot(pa,'A3_usuarios_1280',true);await pa.close();
 
 /* B) Dueño (todo el proveedor) y C) ingeniero (una mina) */

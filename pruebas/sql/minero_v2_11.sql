@@ -11,7 +11,8 @@ select set_config('t.pr', (select proveedor_id::text from viajes where acopio_id
 select set_config('t.mi', (select mina_id::text from viajes where proveedor_id=current_setting('t.pr')::uuid group by 1 order by count(*) desc limit 1), false);
 select set_config('t.otro', (select id::text from proveedores where acopio_id=current_setting('t.a1')::uuid and id<>current_setting('t.pr')::uuid limit 1), false);
 select set_config('t.mina_otro', (select id::text from minas where proveedor_id=current_setting('t.otro')::uuid limit 1), false);
-insert into auth.users values ('00000000-0000-0000-0000-000000000101','dueno@t.co'),('00000000-0000-0000-0000-000000000102','ingeniero@t.co') on conflict do nothing;
+insert into auth.users values ('00000000-0000-0000-0000-000000000101','dueno@t.co'),('00000000-0000-0000-0000-000000000102','ingeniero@t.co'),('00000000-0000-0000-0000-000000000103','admin.empresa@t.co') on conflict do nothing;
+insert into perfiles(id,nombre,email,rol,empresa_id,activo) select '00000000-0000-0000-0000-000000000103','Admin Empresa','admin.empresa@t.co','admin_empresa',empresa_id,true from acopios where id=current_setting('t.a1')::uuid on conflict (id) do nothing;
 -- usuarios de rol (1 admin, 6 contabilidad) los crea crear_bd_prueba.sh con roles.sql
 create or replace function pg_temp.p(uid text, prueba text, orden text, esperado text) returns text language plpgsql as $$
 declare n bigint; r text; begin
@@ -20,14 +21,25 @@ declare n bigint; r text; begin
   exception when others then reset role; r := 'bloqueado: '||left(sqlerrm,90); end;
   return prueba||' | '||r||' | esperado: '||esperado; end $$;
 
-select '=== 1. Crear usuarios mineros (como administrador del acopio)';
-select pg_temp.p('00000000-0000-0000-0000-000000000001','admin crea dueño (proveedor, todas las minas)',
+select '=== 0. Minas, proveedores y vehículos: solo el administrador de la empresa los crea o cambia';
+select pg_temp.p(u, r||' crea un proveedor', format('insert into proveedores(acopio_id,nombre,nit,rucom,rucom_vence) values (%L,''Prov ''||%L,''9''||%L,''R'',current_date+90)',current_setting('t.a1'),r,r), e)
+  from (values ('00000000-0000-0000-0000-000000000001','admin del acopio','bloqueado'),('00000000-0000-0000-0000-000000000002','gerente','bloqueado'),('00000000-0000-0000-0000-000000000006','contabilidad','bloqueado'),('00000000-0000-0000-0000-000000000103','admin de la empresa','permitido')) x(u,r,e);
+select pg_temp.p(u, r||' crea una mina', format('insert into minas(acopio_id,proveedor_id,nombre,titulo,municipio,titulo_vence,tipos,tipo_defecto) values (%L,%L,''Mina ''||%L,''T-1'',''Samacá'',current_date+300,array[''MV''],''MV'')',current_setting('t.a1'),current_setting('t.pr'),r), e)
+  from (values ('00000000-0000-0000-0000-000000000001','admin del acopio','bloqueado'),('00000000-0000-0000-0000-000000000006','contabilidad','bloqueado'),('00000000-0000-0000-0000-000000000103','admin de la empresa','permitido')) x(u,r,e);
+select pg_temp.p(u, r||' registra un vehículo', format('insert into vehiculos(acopio_id,placa,proveedor_id,mina_id,tara_kg,clase) values (%L,''ZX''||%L,%L,%L,12000,''Doble troque'')',current_setting('t.a1'),n,current_setting('t.pr'),current_setting('t.mi')), e)
+  from (values ('00000000-0000-0000-0000-000000000003','báscula','bloqueado','101'),('00000000-0000-0000-0000-000000000001','admin del acopio','bloqueado','102'),('00000000-0000-0000-0000-000000000103','admin de la empresa','permitido','103')) x(u,r,e,n);
+select pg_temp.p('00000000-0000-0000-0000-000000000001','admin del acopio cambia el RUCOM de un proveedor',format('update proveedores set rucom_vence=current_date+400 where id=%L',current_setting('t.pr')),'sin efecto');
+select 'báscula y admin del acopio siguen viendo', (select count(*) from proveedores where acopio_id=current_setting('t.a1')::uuid);
+select '=== 1. Crear usuarios mineros (solo el administrador de la empresa)';
+select pg_temp.p('00000000-0000-0000-0000-000000000001','admin del ACOPIO crea un minero',
+  format('insert into perfiles(id,nombre,email,rol,acopio_id,proveedor_id,activo) values (%L,''Dueño Prueba'',''dueno@t.co'',''minero'',%L,%L,true)','00000000-0000-0000-0000-000000000101',current_setting('t.a1'),current_setting('t.pr')),'bloqueado');
+select pg_temp.p('00000000-0000-0000-0000-000000000103','admin de la empresa crea dueño (proveedor, todas las minas)',
   format('insert into perfiles(id,nombre,email,rol,acopio_id,proveedor_id,activo) values (%L,''Dueño Prueba'',''dueno@t.co'',''minero'',%L,%L,true)','00000000-0000-0000-0000-000000000101',current_setting('t.a1'),current_setting('t.pr')),'permitido');
-select pg_temp.p('00000000-0000-0000-0000-000000000001','admin crea ingeniero (una mina)',
+select pg_temp.p('00000000-0000-0000-0000-000000000103','admin de la empresa crea ingeniero (una mina)',
   format('insert into perfiles(id,nombre,email,rol,acopio_id,proveedor_id,mina_id,activo) values (%L,''Ingeniero Prueba'',''ingeniero@t.co'',''minero'',%L,%L,%L,true)','00000000-0000-0000-0000-000000000102',current_setting('t.a1'),current_setting('t.pr'),current_setting('t.mi')),'permitido');
-select pg_temp.p('00000000-0000-0000-0000-000000000001','minero sin proveedor',
+select pg_temp.p('00000000-0000-0000-0000-000000000103','minero sin proveedor',
   format('insert into perfiles(id,nombre,rol,acopio_id,activo) values (gen_random_uuid(),''X'',''minero'',%L,true)',current_setting('t.a1')),'bloqueado');
-select pg_temp.p('00000000-0000-0000-0000-000000000001','minero con mina de otro proveedor',
+select pg_temp.p('00000000-0000-0000-0000-000000000103','minero con mina de otro proveedor',
   format('update perfiles set mina_id=%L where id=%L',current_setting('t.mina_otro'),'00000000-0000-0000-0000-000000000102'),'bloqueado');
 select pg_temp.p('00000000-0000-0000-0000-000000000001','báscula con proveedor asignado',
   format('update perfiles set proveedor_id=%L where id=%L',current_setting('t.pr'),'00000000-0000-0000-0000-000000000003'),'bloqueado');
@@ -85,6 +97,8 @@ select pg_temp.p('00000000-0000-0000-0000-000000000101','minero registra un viaj
 select pg_temp.p('00000000-0000-0000-0000-000000000101','minero cambia su proveedor',format('update perfiles set proveedor_id=%L where id=%L',current_setting('t.otro'),'00000000-0000-0000-0000-000000000101'),'sin efecto');
 select pg_temp.p('00000000-0000-0000-0000-000000000101','minero marca su liquidación pagada',format('select public.marcar_liquidacion_pagada(%L)',current_setting('t.liq')),'bloqueado');
 select pg_temp.p('00000000-0000-0000-0000-000000000001','admin pide minero_viajes (no es minero)','select * from public.minero_viajes(current_date-29)','sin efecto');
+select pg_temp.p('00000000-0000-0000-0000-000000000001','admin del ACOPIO desactiva al minero','update perfiles set activo=false where id=''00000000-0000-0000-0000-000000000101''','bloqueado');
+select set_config('request.jwt.sub','',false);  -- de nuevo como dueño de la base (sin usuario)
 update perfiles set activo=false where id='00000000-0000-0000-0000-000000000101';
 select pg_temp.p('00000000-0000-0000-0000-000000000101','dueño desactivado pide sus viajes','select * from public.minero_viajes(current_date-29)','sin efecto');
 update perfiles set activo=true where id='00000000-0000-0000-0000-000000000101';

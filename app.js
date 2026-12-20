@@ -929,9 +929,9 @@ function pintarCabecera(){
 /* ============ Acceso (v3.1): identidad a la izquierda, formulario a la derecha, soporte, estado y recuperación ============ */
 const VERSION='v3.4';
 // Canal de soporte de la plataforma: se muestra solo si está lleno (WhatsApp con indicativo, sin espacios: '573001234567')
-const SOPORTE={whatsapp:'',correo:''};
+const SOPORTE={whatsapp:'573506360029',correo:''};
 // Ventas: WhatsApp comercial para "Solicitar una demostración" (con indicativo, sin espacios). Vacío = no se muestra el botón.
-const DEMO={whatsapp:''};
+const DEMO={whatsapp:'573506360003'};
 const BENEFICIOS=[['bascula','Cada viaje trazado','De la báscula al pago: peso, análisis, pila y liquidación en un solo registro.'],
   ['laboratorio','Precio justo por calidad','El castigo y el precio salen de las reglas vigentes el día del análisis, sin discusiones.'],
   ['mina','Proveedores informados','Cada proveedor ve sus viajes, su calidad y lo que se le va a pagar.']];
@@ -961,9 +961,9 @@ function vLogin(){
     <div class="marca"><span class="logo-box" aria-hidden="true">${logo}</span><div><div class="emp">${esc(nom)}</div><div class="sub2">Plataforma para centros de acopio de carbón</div></div></div>
     <h1>Controla tus compras de carbón con trazabilidad, calidad y pago justo.</h1>
     <p class="lead desk">Báscula, laboratorio, patio y pagos conectados en una sola App, y un portal para que cada proveedor vea lo que entregó.</p>
+    ${DEMO.whatsapp?`<a class="demo-cta desk" href="https://wa.me/${DEMO.whatsapp}?text=${encodeURIComponent('Hola, quiero una demostración de la App de acopio de carbón para mi empresa.')}" target="_blank" rel="noopener">${ICO_WA}Solicitar una demostración</a>`:''}
     ${orbitaHtml()}
     ${beneficiosHtml('desk')}
-    ${DEMO.whatsapp?`<a class="demo-cta desk" href="https://wa.me/${DEMO.whatsapp}?text=${encodeURIComponent('Hola, quiero una demostración de la App de acopio de carbón para mi empresa.')}" target="_blank" rel="noopener">${ICO_WA}Solicitar una demostración</a>`:''}
    </section>
    <section class="acc-form">
     <form id="fLogin" method="post" action="#" novalidate autocomplete="on">

@@ -732,7 +732,8 @@ body.en-login main.wrap{max-width:none;padding:0}
 .flujo span+span::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ember);margin-right:2px}
 @media(max-width:899px){.acc-id{padding:20px 22px 22px;gap:12px}.acc-id h1{font-size:22px;max-width:none;margin-top:2px}.acc-id .desk{display:none}.acc-form{place-items:start center;padding-top:24px}}
 .acc-form{background:var(--sfa);display:grid;place-items:center;padding:28px 22px 36px}
-:root:is([data-theme=oscura],[data-theme=grafito]) .acc-form{background:var(--sfb)}
+:root[data-theme=oscura] .acc-form{background:var(--sfb)}
+:root[data-theme=grafito] .acc-form{background:#ffffff}
 .acc-form form,.acc-form .pie{width:100%;max-width:400px}
 .acc-form h2{font-size:28px;margin-bottom:4px}
 .acc-form label{margin-top:14px;color:var(--ink);font-weight:600;font-size:15px}
@@ -765,7 +766,7 @@ body.en-login main.wrap{max-width:none;padding:0}
 :root[data-theme=grafito] #view>.vacio{color:var(--pagemut)}
 :root[data-theme=grafito] #mbox.full{background:#e9ebef}
 /* Pantalla "Gerente": fondo blanco (menú y cabecera siguen en grafito); tarjetas blancas con borde y sombra suave */
-:root[data-theme=grafito] body.vista-gerente{--bg:#ffffff;--bg0:#ffffff;--glowA:#e8572a0d;--glowB:#2563eb0a;--grain:0;--pageink:#111827;--pagemut:#4b5563;--edge2:#e5e7eb;--sh1:0 1px 2px #1118270f,0 8px 22px -12px #11182733;--sh2:0 2px 4px #11182714,0 16px 34px -14px #1118273d}
+:root[data-theme=grafito] body.en-login,:root[data-theme=grafito] body.vista-gerente{--bg:#ffffff;--bg0:#ffffff;--glowA:#e8572a0d;--glowB:#2563eb0a;--grain:0;--pageink:#111827;--pagemut:#4b5563;--edge2:#e5e7eb;--sh1:0 1px 2px #1118270f,0 8px 22px -12px #11182733;--sh2:0 2px 4px #11182714,0 16px 34px -14px #1118273d}
 :root[data-theme=grafito] body.vista-gerente .card,:root[data-theme=grafito] body.vista-gerente .k,:root[data-theme=grafito] body.vista-gerente .kpi:not(.hero){border:1px solid #e5e7eb}
 :root[data-theme=grafito] .sim{background:var(--sf2);border-color:var(--line2);color:var(--ink)}
 :root[data-theme=grafito] .card,:root[data-theme=grafito] .p,:root[data-theme=grafito] .k,:root[data-theme=grafito] .kpi:not(.hero),:root[data-theme=grafito] .pila,:root[data-theme=grafito] .hn,:root[data-theme=grafito] .fx,:root[data-theme=grafito] .per,:root[data-theme=grafito] .lista,:root[data-theme=grafito] .tv,:root[data-theme=grafito] .grow{color:var(--ink)}

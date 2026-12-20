@@ -959,7 +959,7 @@ function vLogin(){
    <section class="acc-id" aria-label="Acopio de carbón">
     <div class="acc-foto" aria-hidden="true"></div>
     <div class="marca"><span class="logo-box" aria-hidden="true">${logo}</span><div><div class="emp">${esc(nom)}</div><div class="sub2">Plataforma para centros de acopio de carbón</div></div></div>
-    <h1>Compra carbón con trazabilidad, calidad y pago justo.</h1>
+    <h1>Controla tus compras de carbón con trazabilidad, calidad y pago justo.</h1>
     <p class="lead desk">Báscula, laboratorio, patio y pagos conectados en una sola App, y un portal para que cada proveedor vea lo que entregó.</p>
     ${orbitaHtml()}
     ${beneficiosHtml('desk')}

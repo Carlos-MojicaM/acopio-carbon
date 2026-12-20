@@ -695,6 +695,58 @@ body.sin-menu #btnCuenta{margin-left:auto}
 .cq .n{font-weight:650;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.cq b{font-size:18px;font-stretch:85%;white-space:nowrap;text-align:right}.cq .mut{grid-column:1/-1;font-size:13px}.cq .x b{color:var(--bad)}
 .tv-v .r{display:flex;flex-direction:column;align-items:flex-end;gap:4px}.tv-v .r b{font-size:20px;font-stretch:80%;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
 .sw.tbv,.sw.tmv,.sw.tav,.sw.tte{display:inline-block}
+
+/* v3.1 · Colores con significado (evaluación de diseño, 20-12-2026):
+   verde = dinero confirmado y acciones de pago; ámbar = valorización, precio y liquidación estimada;
+   azul = proceso en curso (pesaje, laboratorio, despacho); rojo = excepciones (rechazo, descuento, vencido). */
+:root{--money:#15803d;--moneybtn:#15803d;--moneyhi:#16a34a;--moneybg:#dcfce7;--moneyglow:#16a34a59;
+  --val:#b45309;--valbg:#fef3c7;--info:#1d4ed8;--infobg:#dbeafe;
+  --grafito:#1f2937;--carbon:#111827;--loginink:#f3f4f6;--loginmut:#9ca3af;--logingrid:#ffffff0f}
+:root[data-theme=gris]{--money:#166534;--val:#92400e;--info:#1e40af}
+:root[data-theme=oscura]{--money:#4ade80;--moneybg:#16a34a26;--val:#fbbf24;--valbg:#d9770626;--info:#93b4ff;--infobg:#2563eb2e}
+.c-info{background:var(--infobg);color:var(--info)}
+.gap{color:var(--info);background:var(--infobg)}.c-val{background:var(--valbg);color:var(--val)}.c-money{background:var(--moneybg);color:var(--money)}
+.val{color:var(--val)}.money{color:var(--money)}
+.hero .ln b.est{color:var(--valhero,#fcd34d)}.hero .ln b.pag{color:var(--moneyhero,#86efac)}
+.tv-v .r b{color:var(--ink)}.tv-v .r:has(.c-val) b{color:var(--val)}
+button.money{background:linear-gradient(180deg,var(--moneyhi),var(--moneybtn));border-color:var(--moneybtn);color:#fff;box-shadow:inset 0 1px 0 var(--btnhi),0 8px 20px -8px var(--moneyglow)}
+button.money:hover{background:linear-gradient(180deg,var(--moneyhi),var(--moneybtn));filter:brightness(1.07)}
+button[aria-busy=true]{pointer-events:none;opacity:.85}
+button[aria-busy=true]::before{content:"";display:inline-block;width:16px;height:16px;margin-right:10px;vertical-align:-3px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:gira .7s linear infinite}
+@keyframes gira{to{transform:rotate(1turn)}}
+
+/* Acceso: identidad a la izquierda (grafito), formulario a la derecha (blanco) */
+body.en-login header,body.en-login nav.tabs{display:none}
+body.en-login{padding-bottom:0}
+body.en-login main.wrap{max-width:none;padding:0}
+.acceso{min-height:100dvh;display:grid;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.acceso{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}}
+.acc-id{position:relative;overflow:hidden;isolation:isolate;color:var(--loginink);background:radial-gradient(90% 70% at 100% 0%,var(--heroglow),transparent 60%),linear-gradient(160deg,var(--grafito),var(--carbon));padding:28px 24px 30px;display:flex;flex-direction:column;gap:18px}
+.acc-id::before{content:"";position:absolute;inset:0;z-index:-1;background-image:linear-gradient(var(--logingrid) 1px,transparent 1px),linear-gradient(90deg,var(--logingrid) 1px,transparent 1px);background-size:32px 32px;-webkit-mask-image:radial-gradient(80% 80% at 70% 20%,#000,transparent 80%);mask-image:radial-gradient(80% 80% at 70% 20%,#000,transparent 80%)}
+.acc-id .marca{display:flex;align-items:center;gap:12px}.acc-id .logo-box{width:48px;height:48px;border:0}
+.acc-id .emp{font-size:20px;color:var(--loginink)}.acc-id .sub2{font-size:14px;color:var(--loginmut)}
+.acc-id h1{font-size:clamp(28px,6vw,46px);line-height:1.05;color:var(--loginink);max-width:15ch;margin-top:8px}
+.acc-id p{color:var(--loginmut);max-width:42ch;margin:0}
+.flujo{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;padding-top:8px}
+.flujo span{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:99px;border:1px solid var(--logingrid);background:#ffffff0a;font-size:13px;color:var(--loginink)}
+.flujo span+span::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ember);margin-right:2px}
+@media(max-width:899px){.acc-id{padding:20px 22px 22px;gap:12px}.acc-id h1{font-size:22px;max-width:none;margin-top:2px}.acc-id .desk,.acc-id .flujo{display:none}.acc-form{place-items:start center;padding-top:24px}}
+.acc-form{background:var(--sfa);display:grid;place-items:center;padding:28px 22px 36px}
+:root[data-theme=oscura] .acc-form{background:var(--sfb)}
+.acc-form form,.acc-form .pie{width:100%;max-width:400px}
+.acc-form h2{font-size:28px;margin-bottom:4px}
+.acc-form label{margin-top:14px;color:var(--ink);font-weight:600;font-size:15px}
+.acc-form .ojo{position:relative}.acc-form .ojo input{padding-right:96px}
+.acc-form .ojo button{position:absolute;right:4px;top:4px;min-height:40px;padding:0 12px;font-size:14px;background:none;box-shadow:none;border:0;color:var(--emberink)}
+.acc-form .cta{background:linear-gradient(180deg,var(--moneyhi),var(--moneybtn));border-color:var(--moneybtn);color:#fff;box-shadow:inset 0 1px 0 var(--btnhi),0 10px 24px -10px var(--moneyglow);margin-top:18px}
+.acc-form .err{display:none;margin-top:14px;padding:10px 12px;border-radius:12px;background:var(--badbg);color:var(--bad);font-weight:600;font-size:15px}
+.acc-form .err.on{display:block}
+.acc-form .olv{display:inline-block;margin-top:12px;background:none;border:0;box-shadow:none;color:var(--emberink);padding:0;min-height:44px;font-weight:600}
+.acc-form .pie{margin-top:22px;padding-top:16px;border-top:1px solid var(--line);display:grid;gap:10px;font-size:14px;color:var(--mut)}
+.estado-sis{display:inline-flex;align-items:center;gap:8px}.estado-sis i{width:9px;height:9px;border-radius:50%;background:var(--mut)}
+.estado-sis.ok i{background:var(--moneybtn);box-shadow:0 0 0 3px var(--moneybg)}.estado-sis.mal i{background:var(--bad)}
+.soporte{display:flex;flex-wrap:wrap;gap:8px}.soporte a{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--edge);text-decoration:none;color:var(--ink);font-weight:600}
+.soporte a svg{width:18px;height:18px}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>

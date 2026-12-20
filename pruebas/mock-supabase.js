@@ -157,7 +157,7 @@ const f=o.fecha||bogota(o.hora_entrada?new Date(o.hora_entrada):new Date()),ac=D
     if(n==='borrar_datos_acopio'){['viajes','proveedores','minas','vehiculos'].forEach(t=>D[t]=D[t].filter(x=>x.acopio_id!==a.ac))}
     return Promise.resolve({data,error:null})};
   const cliente=()=>({from:t=>new Q(t),rpc,
-    auth:{getSession:async()=>({data:{session:logueado?sesion:null}}),signInWithPassword:async()=>{logueado=true;return{error:null}},signOut:async()=>{logueado=false;return{}},
+    auth:{getSession:async()=>({data:{session:logueado?sesion:null}}),signInWithPassword:async(c)=>{if(c&&c.password==='mala')return{error:{message:'Invalid login credentials'}};logueado=true;return{error:null}},resetPasswordForEmail:async()=>({data:{},error:null}),signOut:async()=>{logueado=false;return{}},
       signUp:async({email})=>({data:{user:{id:uid(),identities:[1]}},error:null}),updateUser:async()=>({error:null}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})},
     channel:()=>{const c={on:(t,cfg,cb)=>{RT.push({c,table:cfg.table,cb});return c},subscribe:cb=>{c.st=cb;if(cb)setTimeout(()=>cb('SUBSCRIBED'),0);return c}};return c},removeChannel:c=>{for(let i=RT.length-1;i>=0;i--)if(RT[i].c===c)RT.splice(i,1)}});
   // Tiempo real del simulador (solo con ?rt=1): avisa los cambios como Supabase (eventType, new, old); window.__emit simula a otro usuario

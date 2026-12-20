@@ -100,7 +100,7 @@ function labSimulado(tipoId){
   if(rnd()<.05)l.cen=+(l.cen+6).toFixed(1);return l;
 }
 const neto=v=>v.ps!=null?v.pe-v.ps:0;
-function estado(v){if(v.lab&&v.lab.sem==='R')return['Rechazado','c-bad'];if(!v.pila)return['Falta descargar en pila','c-warn'];if(!v.lab)return['Falta laboratorio','c-warn'];if(v.ps==null)return['Falta pesaje de salida','c-warn'];return['Completo','c-ok']}
+function estado(v){if(v.lab&&v.lab.sem==='R')return['Rechazado','c-bad'];if(!v.pila)return['Falta descargar en pila','c-info'];if(!v.lab)return['Falta laboratorio','c-info'];if(v.ps==null)return['Falta pesaje de salida','c-info'];return['Completo','c-ok']}
 const semChip=l=>!l?'<span class="chip c-n">Pendiente</span>':l.sem==='V'?'<span class="chip c-ok">Cumple</span>':l.sem==='A'?'<span class="chip c-warn">Castigo '+f1(l.castigo)+' %</span>':'<span class="chip c-bad">Rechazo</span>';
 function bloqueo(prov,mina){const r=[],p=P(prov),m=M(mina);if(diasHasta(p.rucomVence)<0)r.push('RUCOM de '+p.nombre+' vencido desde '+p.rucomVence);if(diasHasta(m.tituloVence)<0)r.push('Título '+m.titulo+' vencido desde '+m.tituloVence);return r}
 function valor(v){if(!v.lab||v.ps==null)return{bruto:0,desc:0,neto:0};const b=neto(v)/1000*(v.lab.precio!=null?v.lab.precio:T(v.lab.tipoReal).precio),d=b*Math.min(100,v.lab.castigo)/100;return{bruto:b,desc:d,neto:b-d}}
@@ -400,18 +400,18 @@ async function vPagos(){
   $('#view').innerHTML=`<div class="cab"><div><h1>Pagos a proveedores</h1><div class="mut">Por liquidar, liquidaciones y pagadas</div></div>
   <div class="cab-acc"><div class="seg" role="group" aria-label="Periodo por liquidar">${[['hoy','Hoy'],['7','7 días'],['30','30 días']].map(([k,l])=>`<button data-pr="${k}" class="${pagoR===k?'on':''}" aria-pressed="${pagoR===k}">${l}</button>`).join('')}</div></div></div>
   <div class="kpis anim"><div class="kpi hero"><div class="l">Por liquidar (${pagoR==='hoy'?'hoy':pagoR+' días'})</div><div class="v" style="font-size:clamp(26px,4vw,40px)">${cnt(tot,'cop',fCOP(tot))}</div><div class="d" style="color:var(--heromut)">${Object.keys(pr).length} proveedor${Object.keys(pr).length===1?'':'es'}</div></div>
-   <div class="kpi"><div class="l">Liquidado sin pagar</div><div class="v" style="font-size:clamp(26px,4vw,40px);color:var(--warn)">${cnt(porPagar,'cop',fCOP(porPagar))}</div><div class="d mut">${LIQS.filter(l=>l.estado==='cerrada').length} liquidación(es)</div></div>
-   <div class="kpi"><div class="l">Pagado</div><div class="v" style="font-size:clamp(26px,4vw,40px);color:var(--ok)">${cnt(pagado,'cop',fCOP(pagado))}</div><div class="d mut">${LIQS.filter(l=>l.estado==='pagada').length} liquidación(es)</div></div></div>
+   <div class="kpi"><div class="l">Liquidado sin pagar</div><div class="v" style="font-size:clamp(26px,4vw,40px);color:var(--val)">${cnt(porPagar,'cop',fCOP(porPagar))}</div><div class="d mut">${LIQS.filter(l=>l.estado==='cerrada').length} liquidación(es)</div></div>
+   <div class="kpi"><div class="l">Pagado</div><div class="v" style="font-size:clamp(26px,4vw,40px);color:var(--money)">${cnt(pagado,'cop',fCOP(pagado))}</div><div class="d mut">${LIQS.filter(l=>l.estado==='pagada').length} liquidación(es)</div></div></div>
   ${prs.length?`<div class="card anim"><h3>A pagar por proveedor</h3><div class="pbars">${prs.map(([id,x])=>`<div><span class="n">${esc(P(id).nombre)}</span><span class="t2"><i class="gx" style="width:${((x.b-x.d)/mxP*100).toFixed(1)}%"></i>${x.d?`<u class="gx" style="width:${(x.d/mxP*100).toFixed(1)}%"></u>`:''}</span><b>${fCOP(x.b-x.d)}</b></div>`).join('')}</div><p class="demo">En color lo que se paga; rayado, el descuento por calidad.</p></div>`:''}
   <div class="card anim"><h3>Viajes por liquidar</h3><div class="scroll" tabindex="0"><table class="stack"><thead><tr><th>Proveedor</th><th class="num">Viajes</th><th class="num">Toneladas</th><th class="num">Valor bruto</th><th class="num">Desc. calidad</th><th class="num">A pagar</th><th></th></tr></thead><tbody>
   ${Object.entries(pr).sort((a,b)=>(b[1].b-b[1].d)-(a[1].b-a[1].d)).map(([id,x])=>`<tr><td>${esc(P(id).nombre)}${x.r?` <span class="chip c-bad">${x.r} rechazo${x.r>1?'s':''}</span>`:''}</td><td class="num">${x.n}</td><td class="num">${fT(x.kg)}</td><td class="num">${fCOP(x.b)}</td><td class="num">${fCOP(x.d)}</td><td class="num"><b>${fCOP(x.b-x.d)}</b></td>
-   <td>${ok?`<button class="pri" data-cerrar="${esc(id)}">Cerrar liquidación</button>`:''}</td></tr>`).join('')||'<tr><td colspan="7" class="mut">No hay viajes pendientes por liquidar en este periodo.</td></tr>'}
+   <td>${ok?`<button class="money" data-cerrar="${esc(id)}">Cerrar liquidación</button>`:''}</td></tr>`).join('')||'<tr><td colspan="7" class="mut">No hay viajes pendientes por liquidar en este periodo.</td></tr>'}
   </tbody></table></div>
   <p class="demo">Entran los viajes completos (peso neto, análisis y pila; los rechazados se pagan en $0) que aún no están en una liquidación, del ${esc(desde)} al ${esc(t)}. El valor usa el precio vigente cuando se hizo cada análisis. Al cerrar la liquidación, sus viajes quedan bloqueados: no se pueden cambiar pesos, origen ni análisis.${ok?'':' Solo el administrador o contabilidad pueden cerrar liquidaciones.'}</p></div>
   <div class="card anim"><h3>Liquidaciones cerradas</h3><div class="scroll" tabindex="0"><table class="stack"><thead><tr><th>Número</th><th>Proveedor</th><th>Periodo</th><th class="num">Viajes</th><th class="num">Toneladas</th><th class="num">A pagar</th><th>Estado</th><th></th></tr></thead><tbody>
   ${LIQS.map(l=>`<tr><td><b>${esc(l.numero)}</b></td><td>${esc(P(l.proveedor_id).nombre)}</td><td>${esc(l.desde)} a ${esc(l.hasta)}</td><td class="num">${l.viajes}</td><td class="num">${fT(l.toneladas*1000)}</td><td class="num"><b>${fCOP(l.valor_neto)}</b></td>
-   <td>${l.estado==='pagada'?`<span class="chip c-ok">Pagada ${esc(String(l.pagado_en||'').slice(0,10))}</span>`:'<span class="chip c-warn">Por pagar</span>'}</td>
-   <td><div class="row"><button data-liq="${l.id}">Ver</button>${ok&&l.estado==='cerrada'?`<button data-pagar="${l.id}">Marcar pagada</button>`:''}</div></td></tr>`).join('')||'<tr><td colspan="8" class="mut">Aún no hay liquidaciones.</td></tr>'}
+   <td>${l.estado==='pagada'?`<span class="chip c-money">Pagada ${esc(String(l.pagado_en||'').slice(0,10))}</span>`:'<span class="chip c-val">Por pagar</span>'}</td>
+   <td><div class="row"><button data-liq="${l.id}">Ver</button>${ok&&l.estado==='cerrada'?`<button class="money" data-pagar="${l.id}">Marcar pagada</button>`:''}</div></td></tr>`).join('')||'<tr><td colspan="8" class="mut">Aún no hay liquidaciones.</td></tr>'}
   </tbody></table></div></div>`;
 }
 function confirmarCierre(prov){
@@ -419,7 +419,7 @@ function confirmarCierre(prov){
   const b=vs.reduce((s,v)=>s+valor(v).bruto,0),d=vs.reduce((s,v)=>s+valor(v).desc,0),kg=vs.reduce((s,v)=>s+neto(v),0);
   modal(`<h2>Cerrar liquidación</h2><dl class="kv"><dt>Proveedor</dt><dd>${esc(P(prov).nombre)}</dd><dt>Periodo</dt><dd>${esc(desde)} a ${esc(t)}</dd><dt>Viajes</dt><dd>${vs.length}</dd><dt>Toneladas</dt><dd>${fT(kg)}</dd><dt>Valor bruto</dt><dd>${fCOP(b)}</dd><dt>Descuento calidad</dt><dd>${fCOP(d)}</dd><dt>A pagar</dt><dd>${fCOP(b-d)}</dd></dl>
   <p class="mut" style="margin-top:12px">Después de cerrar, estos viajes no se podrán modificar y el valor queda fijo aunque cambien los precios.</p>
-  <div class="row"><button class="pri" data-cerrarok="${esc(prov)}" data-desde="${esc(desde)}" data-hasta="${esc(t)}">Cerrar liquidación</button><button data-close>Cancelar</button></div>`);
+  <div class="row"><button class="money" data-cerrarok="${esc(prov)}" data-desde="${esc(desde)}" data-hasta="${esc(t)}">Cerrar liquidación</button><button data-close>Cancelar</button></div>`);
 }
 async function verLiquidacion(id){
   const l=LIQS.find(x=>x.id===id);if(!l)return;let vs=[];
@@ -889,6 +889,7 @@ function aplicarMarca(){
 }
 function render(){
   if(!YO)return vLogin();
+  document.body.classList.remove('en-login');
   const k=vistaActual(),p=permitidas();
   pintarMenu(k,p);aplicarMarca();pintarCabecera();$('#logoBox').classList.toggle('prov',YO.rol==='minero');
   if(!k){$('#view').innerHTML='<div class="card"><h3>Sin acceso</h3><p>Tu usuario está inactivo, no tiene rol o tu acopio o empresa están suspendidos. Comunícate con el administrador.</p></div>';return}
@@ -900,13 +901,61 @@ function pintarCabecera(){
     sub.innerHTML='<select id="selAcopio" aria-label="Cambiar de acopio">'+ACOPIOS.map(a=>`<option value="${a.id}" ${AC&&a.id===AC.id?'selected':''}>${esc(a.nombre)}, ${esc(a.codigo)}${a.activo?'':' (suspendido)'}</option>`).join('')+'</select>';
   }else sub.textContent=AC?AC.nombre+', '+AC.codigo:'Recepción de carbón metalúrgico';
 }
+/* ============ Acceso (v3.1): identidad a la izquierda, formulario a la derecha, soporte, estado y recuperación ============ */
+const VERSION='v2.14';
+// Canal de soporte de la plataforma: se muestra solo si está lleno (WhatsApp con indicativo, sin espacios: '573001234567')
+const SOPORTE={whatsapp:'',correo:''};
+const ICO_WA='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/></svg>',
+  ICO_MAIL='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18v12H3zM3 7l9 6 9-6"/></svg>';
+const soporteHtml=(motivo)=>{const m=encodeURIComponent(motivo||'Hola, necesito ayuda con la App de acopio de carbón.');
+  return (SOPORTE.whatsapp?`<a href="https://wa.me/${SOPORTE.whatsapp}?text=${m}" target="_blank" rel="noopener">${ICO_WA}WhatsApp de soporte</a>`:'')+(SOPORTE.correo?`<a href="mailto:${SOPORTE.correo}?subject=${encodeURIComponent('Soporte App de acopio')}&body=${m}">${ICO_MAIL}${esc(SOPORTE.correo)}</a>`:'')};
+async function estadoSistema(){const el=$('#estSis');if(!el)return;
+  try{const r=await fetch(SUPABASE_URL+'/auth/v1/health',{headers:{apikey:SUPABASE_KEY},cache:'no-store'});el.className='estado-sis '+(r.ok?'ok':'mal');el.lastChild.textContent=r.ok?'Sistema operativo':'El servidor no responde; inténtalo en unos minutos'}
+  catch(e){el.className='estado-sis mal';el.lastChild.textContent=navigator.onLine===false?'Sin internet en este equipo':'No hay conexión con el servidor'}}
 function vLogin(){
-  $('#tabs').innerHTML='';aplicarMarca();const bc=$('#btnCuenta');if(bc)bc.remove();
-  $('#view').innerHTML=`<div class="card login"><span class="logo-box" aria-hidden="true">${$('#logoBox').innerHTML}</span><h2>Ingresar</h2><p class="mut">Usa el correo y la contraseña que te asignó el administrador.</p>
-  <form id="fLogin"><label for="lgE">Correo</label><input id="lgE" name="email" type="email" autocomplete="username" required>
-  <label for="lgP" style="margin-top:10px">Contraseña</label><input id="lgP" name="pass" type="password" autocomplete="current-password" required>
-  <button class="pri" style="width:100%;margin-top:14px">Ingresar</button></form></div>`;
+  $('#tabs').innerHTML='';aplicarMarca();const bc=$('#btnCuenta');if(bc)bc.remove();document.body.classList.add('en-login');
+  const nom=$('#empNombre').textContent,logo=$('#logoBox').innerHTML,sop=soporteHtml();
+  $('#view').innerHTML=`<div class="acceso">
+   <section class="acc-id" aria-label="Acopio de carbón">
+    <div class="marca"><span class="logo-box" aria-hidden="true">${logo}</span><div><div class="emp">${esc(nom)}</div><div class="sub2">Recepción de carbón metalúrgico</div></div></div>
+    <h1>Controla la recepción, calidad y liquidación del carbón en un solo lugar.</h1>
+    <p class="desk">Cada viaje queda trazado desde la báscula hasta el pago: peso, análisis de laboratorio, pila, liquidación y proveedor.</p>
+    <div class="flujo" aria-label="Recorrido de cada viaje"><span>Báscula</span><span>Laboratorio</span><span>Patio</span><span>Liquidación</span><span>Pago</span></div>
+   </section>
+   <section class="acc-form">
+    <form id="fLogin" method="post" action="#" novalidate autocomplete="on">
+     <h2>Ingresar</h2><p class="mut" style="margin:0">Usa el correo y la contraseña que te asignó el administrador.</p>
+     <label for="lgE">Correo</label><input id="lgE" name="email" type="email" inputmode="email" autocomplete="username" required>
+     <label for="lgP">Contraseña</label><div class="ojo"><input id="lgP" name="pass" type="password" autocomplete="current-password" required><button type="button" id="verClave" aria-controls="lgP" aria-pressed="false">Mostrar</button></div>
+     <div class="err" id="lgErr" role="alert"></div>
+     <button class="cta" id="lgBtn">Ingresar al sistema</button>
+     <button type="button" class="olv" id="olvide">¿Olvidaste tu contraseña?</button>
+    </form>
+    <div class="pie"><span class="estado-sis" id="estSis" aria-live="polite"><i></i><span>Revisando el servidor…</span></span>
+     ${sop?`<div class="soporte">${sop}</div>`:'<span>¿Problemas para entrar? Escríbele al administrador de tu empresa.</span>'}
+     <span>Acopio de Carbón ${VERSION}</span></div>
+   </section></div>`;
+  estadoSistema();
 }
+function errLogin(m){const e=$('#lgErr');if(e){e.textContent=m;e.classList.toggle('on',!!m)}}
+function msgAuth(error){const m=String(error&&error.message||'');
+  if(m==='Invalid login credentials')return'Correo o contraseña incorrectos. Revisa mayúsculas y que el correo esté bien escrito.';
+  if(/Email not confirmed/i.test(m))return'Tu correo aún no está confirmado. Pide al administrador que lo active.';
+  if(/rate limit|too many/i.test(m))return'Demasiados intentos seguidos. Espera unos minutos y vuelve a intentar.';
+  if(sinRed(m))return'No hay conexión con el servidor. Revisa la señal e inténtalo otra vez.';
+  return'No se pudo ingresar: '+m}
+function vOlvide(){const em=($('#lgE')&&$('#lgE').value)||'';
+  modal(`<div class="row" style="justify-content:space-between"><h2 style="margin:0">Recuperar contraseña</h2><button data-close>Cerrar</button></div>
+  <p class="mut">Escribe tu correo. Si está registrado, te llega un enlace para crear una contraseña nueva.</p>
+  <form id="fOlv" method="post" action="#"><label for="olE">Correo</label><input id="olE" name="email" type="email" autocomplete="username" required value="${esc(em)}">
+  <button class="pri" style="width:100%;margin-top:12px">Enviar enlace</button></form>
+  <p class="demo">Si no te llega en 10 minutos (revisa también "Spam"), pide al administrador de tu empresa que te asigne una contraseña nueva desde Usuarios.</p>
+  ${soporteHtml('Hola, no puedo entrar a la App de acopio y necesito restablecer mi contraseña. Mi correo es '+em)?`<div class="soporte">${soporteHtml('Hola, no puedo entrar a la App de acopio y necesito restablecer mi contraseña. Mi correo es '+em)}</div>`:''}`)}
+function vClaveNueva(){
+  modal(`<h2>Crea tu contraseña nueva</h2><p class="mut">Entraste con el enlace de recuperación. Escribe la contraseña que vas a usar desde ahora.</p>
+  <form id="fPass" method="post" action="#"><label for="np1">Nueva contraseña (mínimo 8 caracteres)</label><input id="np1" name="p1" type="password" minlength="8" required autocomplete="new-password">
+  <label for="np2" style="margin-top:8px">Repetir contraseña</label><input id="np2" name="p2" type="password" minlength="8" required autocomplete="new-password">
+  <button class="pri" style="margin-top:12px;width:100%">Guardar contraseña</button></form>`)}
 async function entrarAcopio(id){
   AC=ACOPIOS.find(a=>a.id===id)||null;
   if(YO.rol==='superadmin'||esEmpresa()){try{localStorage.setItem('acopio_sel_'+YO.id,id||'')}catch(e){}}
@@ -983,7 +1032,7 @@ async function vUsuarios(){
   const fila=u=>{const opts=u.rol==='minero'?{minero:ROL_MINERO}:u.empresa_id?ROLES_EMP:ROLES,ok=edita&&u.id!==YO.id&&(!u.empresa_id||puedeEmpresaUsuarios())&&(u.rol!=='minero'||puedeEmpresaUsuarios()),ini=String(u.nombre||'?').split(/\s+/).slice(0,2).map(w=>w[0]||'').join('').toUpperCase();
     return`<div class="per ${u.activo?'':'off'}"><span class="av">${esc(ini)}</span><span class="d"><b>${esc(u.nombre)}${u.id===YO.id?' <span class="chip c-n">tú</span>':''}</b><span class="mut">${esc(u.email||'')}${u.rol==='minero'?', '+esc((DB.proveedores.find(p=>p.id===u.proveedor_id)||{}).nombre||'proveedor')+(u.mina_id?', '+esc((DB.minas.find(m=>m.id===u.mina_id)||{}).nombre||'mina'):', todas sus minas')+(u.telefono?', '+esc(u.telefono):''):''}</span></span>
     <span class="st3">${u.activo?'<span class="chip c-ok">Activo</span>':'<span class="chip c-bad">Inactivo</span>'}</span>
-    <span class="ctl"><select data-urol="${u.id}" aria-label="Rol de ${esc(u.nombre)}" ${ok&&u.rol!=='minero'?'':'disabled'}>${Object.entries(opts).map(([k,l])=>`<option value="${k}" ${k===u.rol?'selected':''}>${l}</option>`).join('')}</select>${ok?`<button data-uact="${u.id}">${u.activo?'Desactivar':'Activar'}</button>`:''}${edita&&u.activo&&u.id!==YO.id?`<button data-uenv="${u.id}" title="Enviar el enlace y el correo por WhatsApp">Enviar acceso</button>`:''}</span></div>`};
+    <span class="ctl"><select data-urol="${u.id}" aria-label="Rol de ${esc(u.nombre)}" ${ok&&u.rol!=='minero'?'':'disabled'}>${Object.entries(opts).map(([k,l])=>`<option value="${k}" ${k===u.rol?'selected':''}>${l}</option>`).join('')}</select>${ok?`<button data-uact="${u.id}">${u.activo?'Desactivar':'Activar'}</button>`:''}${edita&&u.activo&&u.id!==YO.id?`<button data-uenv="${u.id}" title="Enviar el enlace y el correo por WhatsApp">Enviar acceso</button>`:''}${edita&&u.id!==YO.id&&u.rol!=='superadmin'&&(!u.empresa_id||puedeEmpresaUsuarios())&&(u.rol!=='minero'||puedeEmpresaUsuarios())?`<button data-uclave="${u.id}" title="Asignar una contraseña nueva si la olvidó">Nueva contraseña</button>`:''}</span></div>`};
   const opcRol='<option value="" selected disabled>Elige el rol…</option>'+Object.entries(ROLES).map(([k,l])=>`<option value="${k}">${l} (${esc(AC.nombre)})</option>`).join('')+(puedeEmpresaUsuarios()?Object.entries(ROLES_EMP).map(([k,l])=>`<option value="${k}">${l} (todos los acopios)</option>`).join(''):'');
   const tabla=(t,lista)=>`<div class="card anim"><h3>${t} <span class="mut">(${lista.filter(u=>u.activo).length} activos)</span></h3><div class="pers">${lista.map(fila).join('')||'<p class="vacio">Sin usuarios.</p>'}</div></div>`;
   $('#view').innerHTML=`<div class="cab"><div><h1>Usuarios</h1><div class="mut">Cada persona entra con su correo y solo ve las pantallas de su rol.</div></div></div>
@@ -1027,8 +1076,8 @@ async function cargarMinero(){const desde=addDays(hoy(),-(+minR-1));
     try{const [i,v,l]=await rpcs(['minero_info','minero_viajes','minero_liquidaciones'],[null,{p_desde:desde},null]);const I=(i||[])[0]||null;
       MIN={info:I&&{...I,acopios:[I.acopio]},vs:(v||[]).map(x=>({...x,acopio:I&&I.acopio,estimado:false,precio_ton:x.valor!=null?x.precio_ton:null})),liqs:(l||[]).map(x=>({...x,acopio:I&&I.acopio}))}}
     catch(e2){MIN={info:null,vs:[],liqs:[]}}}}
-function estadoMin(v){if(v.semaforo==='R')return['Rechazado','c-bad'];if(v.neto_kg==null)return['En el acopio','c-n'];if(!v.semaforo)return['Esperando laboratorio','c-warn'];
-  if(v.liquidacion)return[v.pagada?'Pagado':'Liquidado, por pagar',v.pagada?'c-ok':'c-warn'];return['Analizado, por liquidar','c-n']}
+function estadoMin(v){if(v.semaforo==='R')return['Rechazado','c-bad'];if(v.neto_kg==null)return['En el acopio','c-info'];if(!v.semaforo)return['Esperando laboratorio','c-info'];
+  if(v.liquidacion)return[v.pagada?'Pagado':'Liquidado, por pagar',v.pagada?'c-money':'c-val'];return['Analizado, por liquidar','c-val']}
 function cabeceraProveedor(){const I=MIN.info;if(!I)return;
   const ini=String(I.proveedor||'P').split(/\s+/).filter(w=>w.length>2).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'P';
   $('#logoBox').textContent=ini;$('#logoBox').classList.add('prov');$('#empNombre').textContent=I.proveedor||'Proveedor';
@@ -1041,8 +1090,8 @@ function tarjetaViaje(v,variosAc){const [e,c]=estadoMin(v),hora=x=>x?fFH(x).slic
     <div><span>Salida (tara)</span><b>${v.salida_kg!=null?fKg(v.salida_kg):'—'}</b><em>${v.salida_kg!=null?hora(v.hora_salida):'aún adentro'}</em></div>
     <div class="n"><span>Neto</span><b>${v.neto_kg!=null?fT(v.neto_kg):'—'}</b><em>${v.tipo_real?esc(TIPO_N[v.tipo_real]||v.tipo_real):'declarado '+esc(v.tipo_declarado||'')}</em></div></div>
    <p class="tv-q">${cal}</p>
-   <div class="tv-v"><span class="l"><span class="chip ${c}">${e}</span><span class="mut">${v.precio_ton!=null?fCOP(+v.precio_ton)+' / t':'Sin precio todavía'}</span><span class="tv-id mut">${esc(v.id)}${v.liquidacion?' · '+esc(v.liquidacion):''}</span></span>
-    <span class="r">${v.valor!=null?`<b>${fCOP(+v.valor)}</b>${v.estimado&&v.semaforo!=='R'?'<span class="chip c-n">Estimado</span>':''}`:'<b class="mut">—</b>'}</span></div>
+   <div class="tv-v"><span class="l"><span class="chip ${c}">${e}</span><span class="${v.precio_ton!=null?'val':'mut'}">${v.precio_ton!=null?fCOP(+v.precio_ton)+' / t':'Sin precio todavía'}</span><span class="tv-id mut">${esc(v.id)}${v.liquidacion?' · '+esc(v.liquidacion):''}</span></span>
+    <span class="r">${v.valor!=null?`<b>${fCOP(+v.valor)}</b>${v.estimado&&v.semaforo!=='R'?'<span class="chip c-val">Estimado</span>':''}`:'<b class="mut">—</b>'}</span></div>
   </article>`}
 function vMina(){
   const I=MIN.info;if(!I){$('#view').innerHTML='<div class="card"><h3>Sin datos</h3><p>Tu usuario no tiene un proveedor asignado o el acopio está suspendido. Comunícate con el administrador de la empresa compradora.</p></div>';return}
@@ -1060,10 +1109,10 @@ function vMina(){
   <div class="tab">
    <div class="hero s5 anim" style="display:block"><div class="l">Valor de tu carbón, últimos ${minR} días</div>
     <div class="big" style="font-size:clamp(40px,10vw,60px)">${cnt(val,'cop',fMill(val))}</div>
-    <div class="ln"><span>Liquidado <b>${fCOP(liq)}</b>, pagado <b>${fCOP(pag)}</b></span><span>Estimado sin liquidar <b>${fCOP(est)}</b></span>${sinA.length?`<span>${sinA.length} viaje${sinA.length===1?'':'s'} (${fT(sum(sinA,v=>v.neto_kg))}) esperando laboratorio</span>`:''}</div></div>
+    <div class="ln"><span>Liquidado <b>${fCOP(liq)}</b>, pagado <b class="pag">${fCOP(pag)}</b></span><span>Estimado sin liquidar <b class="est">${fCOP(est)}</b></span>${sinA.length?`<span>${sinA.length} viaje${sinA.length===1?'':'s'} (${fT(sum(sinA,v=>v.neto_kg))}) esperando laboratorio</span>`:''}</div></div>
    <div class="kp s7 anim" style="align-content:start">
     <div class="k"><div class="v">${cnt(vs.length,'n',vs.length)}</div><div class="t">Viajes, ${fT(kg)} netas${adentro?`, ${adentro} adentro`:''}</div></div>
-    <div class="k"><div class="v">${prom?fCOP(Math.round(prom)):'—'}</div><div class="t">Precio promedio por t</div></div>
+    <div class="k"><div class="v val">${prom?fCOP(Math.round(prom)):'—'}</div><div class="t">Precio promedio por t</div></div>
     <div class="k ${ca.length?'w':''}"><div class="v">${cnt(ca.length,'n',ca.length)}</div><div class="t">Con castigo por calidad</div></div>
     <div class="k ${re.length?'r':''}"><div class="v">${cnt(re.length,'n',re.length)}</div><div class="t">Rechazados, ${fT(sum(re,v=>v.neto_kg))}</div></div></div>
    <div class="card s12 anim" style="margin:0"><h3>Acumulado por calidad</h3>${filas.length||re.length?`<div class="cq">
@@ -1073,7 +1122,7 @@ function vMina(){
     <p class="demo">El precio es el del tipo de carbón el día del análisis, menos el castigo por calidad. Es estimado hasta que se liquida; un viaje rechazado vale $ 0.</p></div>
   </div>
   <div class="card anim" style="margin-top:16px"><h3>Liquidaciones (${lq.length})</h3>${lq.length?`<div class="cq">
-   ${lq.map(l=>`<div><span class="n">${esc(l.numero)} ${l.estado==='pagada'?`<span class="chip c-ok">Pagada ${l.pagado_en?esc(fFH(l.pagado_en).slice(0,5)):''}</span>`:'<span class="chip c-warn">Por pagar</span>'}</span><b>${fCOP(+l.valor)}</b>
+   ${lq.map(l=>`<div><span class="n">${esc(l.numero)} ${l.estado==='pagada'?`<span class="chip c-money">Pagada ${l.pagado_en?esc(fFH(l.pagado_en).slice(0,5)):''}</span>`:'<span class="chip c-val">Por pagar</span>'}</span><b class="${l.estado==='pagada'?'money':'val'}">${fCOP(+l.valor)}</b>
      <span class="mut">${esc(fDia(l.desde))} a ${esc(fDia(l.hasta))} · ${l.viajes} viajes · ${fT(+l.toneladas*1000)}${varios?' · '+esc(l.acopio||''):''}${I.mina?' · solo tu mina':''}</span></div>`).join('')}</div>`:'<p class="vacio">Aún no hay liquidaciones.</p>'}</div>
   <h2 class="anim" style="margin:22px 2px 12px">Viajes, últimos ${minR} días (${vs.length})</h2>
   ${vs.length?`<div class="tvs">${vs.map(v=>tarjetaViaje(v,varios)).join('')}</div>`:'<div class="card"><p class="vacio">Sin viajes en este periodo.</p></div>'}`;
@@ -1159,6 +1208,13 @@ document.addEventListener('click',async e=>{
   const b=e.target.closest('button,[data-v],[data-pp],[data-amp],[data-fx]');if(!b)return;const d=b.dataset;
   if(d.back!==undefined&&PREV){const p=PREV;PREV=null;modal(p.html,p.full);return}
   if(b.id==='salir'){await sb.auth.signOut();location.reload();return}
+  if(b.id==='verClave'){const i=$('#lgP'),v=i.type==='password';i.type=v?'text':'password';b.textContent=v?'Ocultar':'Mostrar';b.setAttribute('aria-pressed',String(v));return}
+  if(b.id==='olvide'){vOlvide();return}
+  if(d.uclave){const u=USUARIOS.find(x=>x.id===d.uclave);if(!u)return;const sug=Array.from(crypto.getRandomValues(new Uint8Array(9)),n=>'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n%55]).join('');
+    modal(`<div class="row" style="justify-content:space-between"><h2 style="margin:0">Contraseña nueva</h2><button data-close>Cerrar</button></div>
+    <p class="mut">Para <b>${esc(u.nombre)}</b> (${esc(u.email||'')}). Su contraseña anterior deja de servir. Entrégasela en persona o por un mensaje aparte; puede cambiarla luego en "Mi cuenta".</p>
+    <form id="fNC" method="post" action="#" data-u="${u.id}"><label for="ncP">Contraseña nueva (mínimo 8)</label><input id="ncP" name="clave" type="text" minlength="8" required autocomplete="off" value="${sug}">
+    <button class="pri" style="width:100%;margin-top:12px">Asignar contraseña</button></form>`);return}
   if(d.reintentar!==undefined){clearTimeout(reintentoT);iniciarSesion();return}
   if(b.id==='btnCuenta'){if(YO)vCuenta();return}
   if(d.entrar){location.hash='#inicio';await entrarAcopio(d.entrar);return}
@@ -1250,7 +1306,21 @@ document.addEventListener('submit',async e=>{
   if(f.id==='fL')return guardarLab(e);
   const x=new FormData(f),btn=f.querySelector('button.pri,button.dark');if(btn)btn.disabled=true;ocupado=true;
   try{
-    if(f.id==='fLogin'){try{Object.keys(sessionStorage).filter(k=>k.startsWith('datos_')).forEach(k=>sessionStorage.removeItem(k))}catch(e){}const{error}=await sb.auth.signInWithPassword({email:String(x.get('email')).trim(),password:String(x.get('pass'))});if(error){toast(error.message==='Invalid login credentials'?'Correo o contraseña incorrectos':error.message);return}ocupado=false;await iniciarSesion();return}
+    if(f.id==='fLogin'){const em=String(x.get('email')||'').trim(),pw=String(x.get('pass')||'');errLogin('');
+      if(!em||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){errLogin('Escribe tu correo completo, por ejemplo nombre@empresa.com');$('#lgE').focus();return}
+      if(!pw){errLogin('Escribe tu contraseña');$('#lgP').focus();return}
+      const bt=$('#lgBtn');bt.setAttribute('aria-busy','true');bt.textContent='Ingresando…';
+      try{Object.keys(sessionStorage).filter(k=>k.startsWith('datos_')).forEach(k=>sessionStorage.removeItem(k))}catch(e){}
+      const{error}=await sb.auth.signInWithPassword({email:em,password:pw});
+      if(error){bt.removeAttribute('aria-busy');bt.textContent='Ingresar al sistema';errLogin(msgAuth(error));$('#lgP').select();return}
+      bt.textContent='Acceso correcto, cargando…';ocupado=false;await iniciarSesion();return}
+    if(f.id==='fNC'){const clave=String(x.get('clave')||'');const{error}=await sb.rpc('restablecer_clave',{p_usuario:f.dataset.u,p_clave:clave});
+      if(error){toast(/restablecer_clave|function/i.test(error.message)&&/find|exist|schema cache/i.test(error.message)?'Falta correr en Supabase el SQL v2.14':'No se pudo: '+error.message);return}
+      const u=USUARIOS.find(z=>z.id===f.dataset.u)||{};$('#mbox').innerHTML=`<h2>Contraseña asignada</h2><p>Entrégale a <b>${esc(u.nombre||'')}</b> esta contraseña en persona o por un mensaje aparte:</p><p style="font-size:24px;font-weight:800;letter-spacing:.04em;user-select:all">${esc(clave)}</p><button class="pri" data-close>Listo</button>`;return}
+    if(f.id==='fOlv'){const em=String(x.get('email')||'').trim();const bt=f.querySelector('button');bt.setAttribute('aria-busy','true');
+      const{error}=await sb.auth.resetPasswordForEmail(em,{redirectTo:location.origin+location.pathname});bt.removeAttribute('aria-busy');
+      if(error&&sinRed(error.message)){toast('No hay conexión con el servidor. Inténtalo otra vez.');return}
+      $('#mbox').innerHTML='<h2>Revisa tu correo</h2><p>Si <b>'+esc(em)+'</b> está registrado, te enviamos un enlace para crear una contraseña nueva. Ábrelo en este mismo equipo.</p><p class="demo">Si no llega en 10 minutos, pide al administrador de tu empresa una contraseña nueva.</p><button class="pri" data-close>Entendido</button>';return}
     if(f.id==='fPass'){if(x.get('p1')!==x.get('p2')){toast('Las contraseñas no coinciden');return}const{error}=await sb.auth.updateUser({password:String(x.get('p1'))});if(error){toast('Error: '+error.message);return}cerrar();toast('Contraseña actualizada');return}
     if(f.id==='fUP'){try{const nu=await crearUsuario({acopioId:ACID(),nombre:String(x.get('nombre')).trim(),email:String(x.get('email')).trim().toLowerCase(),clave:String(x.get('clave')),rol:'minero',proveedorId:String(x.get('proveedor')||'')||null,minaId:String(x.get('mina')||'')||null,telefono:celular(x.get('telefono'))});toast('Acceso de proveedor creado');ocupado=false;await vUsuarios();enviarAcceso(nu,true)}catch(err){toast(err.message)}return}
     if(f.id==='fU'){if(!x.get('rol')){toast('Elige el rol');return}const rol=String(x.get('rol')),emp=rol in ROLES_EMP;try{const nu=await crearUsuario({acopioId:emp?null:ACID(),empresaId:emp?AC.empresa_id:null,nombre:String(x.get('nombre')).trim(),email:String(x.get('email')).trim().toLowerCase(),clave:String(x.get('clave')),rol,proveedorId:String(x.get('proveedor')||'')||null,minaId:String(x.get('mina')||'')||null});toast('Usuario creado');ocupado=false;await vUsuarios();enviarAcceso(nu,true)}catch(err){toast(err.message)}return}
@@ -1276,6 +1346,6 @@ function contar(root){root.querySelectorAll('.cnt[data-to]').forEach(el=>{const 
   const paso=now=>{if(!el.isConnected)return;const p=Math.min(1,(now-t0)/dur),k=1-Math.pow(1-p,3);el.textContent=p<1?f(to*k):fin;if(p<1)requestAnimationFrame(paso)};requestAnimationFrame(paso)})}
 function entrada(el){if(!MOV)return;el.classList.remove('entra');void el.offsetWidth;let i=0;el.querySelectorAll('.anim').forEach(x=>x.style.setProperty('--i',Math.min(i++,10)));el.classList.add('entra');contar(el);clearTimeout(entrada.t);entrada.t=setTimeout(()=>el.classList.remove('entra'),2200)}
 new MutationObserver(()=>{const v=$('#view'),k=vistaActual()+'|'+rango+'|'+pagoR+'|'+empR+'|'+(labSel||'')+'|'+(AC&&AC.id);if(k!==ULT&&v.querySelector('.anim')){ULT=k;entrada(v)}}).observe($('#view'),{childList:true});
-sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_OUT'){YO=null;render()}});
+sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_OUT'){YO=null;render()}if(ev==='PASSWORD_RECOVERY')setTimeout(vClaveNueva,600)});
 iniciarSesion();
 }

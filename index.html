@@ -766,6 +766,9 @@ body.en-login main.wrap{max-width:none;padding:0}
 :root[data-theme=grafito] #view>.vacio{color:var(--pagemut)}
 :root[data-theme=grafito] #mbox.full{background:#e9ebef}
 /* Pantalla "Gerente": fondo blanco (menú y cabecera siguen en grafito); tarjetas blancas con borde y sombra suave */
+:root[data-theme=grafito] body{background:radial-gradient(1100px 620px at 12% -8%,var(--glowA),transparent 62%),url(img/fondo-grafito.webp) 0 0/512px 512px,#17181a;background-attachment:fixed}
+:root[data-theme=grafito] body::before{opacity:0}
+:root[data-theme=grafito] body.en-login,:root[data-theme=grafito] body.vista-gerente{background:#ffffff}
 :root[data-theme=grafito] body.en-login,:root[data-theme=grafito] body.vista-gerente{--bg:#ffffff;--bg0:#ffffff;--glowA:#e8572a0d;--glowB:#2563eb0a;--grain:0;--pageink:#111827;--pagemut:#4b5563;--edge2:#e5e7eb;--sh1:0 1px 2px #1118270f,0 8px 22px -12px #11182733;--sh2:0 2px 4px #11182714,0 16px 34px -14px #1118273d}
 :root[data-theme=grafito] body.vista-gerente .card,:root[data-theme=grafito] body.vista-gerente .k,:root[data-theme=grafito] body.vista-gerente .kpi:not(.hero){border:1px solid #e5e7eb}
 :root[data-theme=grafito] .sim{background:var(--sf2);border-color:var(--line2);color:var(--ink)}

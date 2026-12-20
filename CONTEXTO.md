@@ -94,4 +94,4 @@ v3.4 · Acceso "vendedor" (20-12-2026; Carlos: la pantalla de ingreso de todos l
 - Tema grafito (por defecto en toda la App): fondo de página, menú lateral y cabecera en grafito oscuro; tarjetas, tablas y fichas en blanco o gris claro con texto oscuro. Los títulos de pantalla y de módulo, que van sobre el fondo, son claros.
 - La pantalla "Gerente" (vista inicio) va en fondo blanco (body.vista-gerente); el menú lateral y la cabecera siguen en grafito. Las demás pantallas siguen en grafito con tarjetas blancas.
 - La pantalla de ingreso (acceso) también va en blanco: panel del formulario blanco; la foto con la animación se mantiene.
-- Fondo de las pantallas grafito: textura propia img/fondo-grafito.webp (grafito cepillado, gris coque, 24 KB). Gerente e ingreso siguen en blanco.
+- Fondo de las pantallas grafito: textura propia img/fondo-grafito.webp (malla perforada en panal, gris coque). Gerente e ingreso siguen en blanco.

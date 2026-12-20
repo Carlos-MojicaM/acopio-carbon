@@ -916,6 +916,7 @@ function render(){
   if(!YO)return vLogin();
   document.body.classList.remove('en-login');
   const k=vistaActual(),p=permitidas();
+  document.body.classList.toggle('vista-gerente',k==='inicio');
   pintarMenu(k,p);aplicarMarca();pintarCabecera();$('#logoBox').classList.toggle('prov',YO.rol==='minero');
   if(!k){$('#view').innerHTML='<div class="card"><h3>Sin acceso</h3><p>Tu usuario está inactivo, no tiene rol o tu acopio o empresa están suspendidos. Comunícate con el administrador.</p></div>';return}
   vistas[k]();

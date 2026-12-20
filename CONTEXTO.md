@@ -92,3 +92,4 @@ v3.4 · Acceso "vendedor" (20-12-2026; Carlos: la pantalla de ingreso de todos l
 
 ## v3.5 (20-12-2026)
 - Tema grafito (por defecto en toda la App): fondo de página, menú lateral y cabecera en grafito oscuro; tarjetas, tablas y fichas en blanco o gris claro con texto oscuro. Los títulos de pantalla y de módulo, que van sobre el fondo, son claros.
+- La pantalla "Gerente" (vista inicio) va en fondo blanco (body.vista-gerente); el menú lateral y la cabecera siguen en grafito. Las demás pantallas siguen en grafito con tarjetas blancas.

@@ -672,6 +672,29 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:none}
  #mbox .ticket>.kv{flex:none;width:100%}
  #mbox dl.kv>dd{max-width:none}
 }
+
+/* Portal del proveedor (v2.12): tarjeta por viaje con lo que pasó por báscula, la calidad y el valor */
+.logo-box.prov{background:linear-gradient(180deg,var(--plate),var(--plate2));color:var(--plateink)}
+body.sin-menu{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+nav.tabs:empty{display:none}
+body.sin-menu #btnCuenta{margin-left:auto}
+.tvs{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr))}
+.tv{display:grid;gap:12px;padding:14px 16px;border:1px solid var(--edge);border-radius:18px;background:linear-gradient(180deg,var(--sfa),var(--sfb));box-shadow:inset 0 1px 0 var(--hl),var(--sh1)}
+.tv-h{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center}
+.tv-h .d{display:flex;flex-direction:column;min-width:0}.tv-h .d b{font-size:15px}.tv-h .d .mut{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tv-h .chip{white-space:normal;text-align:center;line-height:1.25;padding:4px 10px}
+.tv-b{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border-radius:12px;overflow:hidden;box-shadow:0 0 0 1px var(--line)}
+.tv-b>div{display:grid;gap:1px;padding:8px 10px;background:var(--sf2)}
+.tv-b span{font-size:12px;color:var(--mut)}.tv-b b{font-size:15px;font-stretch:90%;white-space:nowrap}.tv-b em{font-style:normal;font-size:12px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tv-b .n{background:var(--emberbg)}.tv-b .n b{color:var(--emberink)}
+.tv-q{margin:0;font-size:14px;line-height:1.4}
+.tv-v{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;border-top:1px solid var(--line);padding-top:10px}
+.tv-v .l{display:flex;flex-direction:column;align-items:flex-start;gap:4px;font-size:13px;min-width:0}.tv-id{font-size:12px}
+.tv-h{grid-template-columns:auto minmax(0,1fr)}.tv-h .d .mut{white-space:normal}
+.cq{display:grid}.cq>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.cq>div:first-child{border-top:0}
+.cq .n{font-weight:650;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.cq b{font-size:18px;font-stretch:85%;white-space:nowrap;text-align:right}.cq .mut{grid-column:1/-1;font-size:13px}.cq .x b{color:var(--bad)}
+.tv-v .r{display:flex;flex-direction:column;align-items:flex-end;gap:4px}.tv-v .r b{font-size:20px;font-stretch:80%;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
+.sw.tbv,.sw.tmv,.sw.tav,.sw.tte{display:inline-block}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>

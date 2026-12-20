@@ -848,7 +848,7 @@ async function simularDia(n){
 /* ============ Sesión, roles y navegación ============ */
 const ROLES={admin:'Administrador del acopio',gerente:'Gerente',bascula:'Báscula',laboratorio:'Laboratorio',patio:'Patio',contabilidad:'Contabilidad'};
 const ROLES_EMP={admin_empresa:'Administrador de la empresa',gerente_empresa:'Gerente de la empresa'};
-const ROL_MINERO='Minero (dueño o ingeniero de mina)';
+const ROL_MINERO='Proveedor (dueño, ingeniero o contador de la mina)';
 const nombreRol=r=>r==='superadmin'?'Superadministrador':r==='minero'?ROL_MINERO:ROLES[r]||ROLES_EMP[r]||'Sin rol';
 const esEmpresa=()=>YO&&(YO.rol==='admin_empresa'||YO.rol==='gerente_empresa');
 // Rol con el que se actúa dentro del acopio abierto (igual que en la base de datos)
@@ -870,6 +870,7 @@ const ICO={mina:'<path d="M2 20l7-11 4 6 3-4 6 9zM2 20h20M14 4l3 3M17 4l-3 3"/>'
 const NOMBRES={mina:'Mis viajes',inicio:'Gerente',empresa:'Empresa',acopios:'Acopios',bascula:'Báscula',laboratorio:'Laboratorio',patio:'Patio',hornos:'Hornos',pagos:'Pagos',maestros:'Datos',usuarios:'Usuarios'};
 const svg=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICO[k]+'</svg>';
 function pintarMenu(k,p){
+  if(p.length<=1){$('#tabs').innerHTML='';document.body.classList.add('sin-menu');return}document.body.classList.remove('sin-menu');
   const muchos=p.length>5;
   $('#tabs').innerHTML=p.map((h,i)=>`<a href="#${h}" title="${NOMBRES[h]}" class="${h===k?'on':''} ${muchos&&i>=4?'extra':''}" ${h===k?'aria-current="page"':''}>${svg(h)}<span>${NOMBRES[h]}</span></a>`).join('')
     +(muchos?`<button class="mas ${p.indexOf(k)>=4?'on':''}" id="btnMas">${svg('mas')}<span>Más</span></button>`:'');
@@ -889,7 +890,7 @@ function aplicarMarca(){
 function render(){
   if(!YO)return vLogin();
   const k=vistaActual(),p=permitidas();
-  pintarMenu(k,p);aplicarMarca();pintarCabecera();
+  pintarMenu(k,p);aplicarMarca();pintarCabecera();$('#logoBox').classList.toggle('prov',YO.rol==='minero');
   if(!k){$('#view').innerHTML='<div class="card"><h3>Sin acceso</h3><p>Tu usuario está inactivo, no tiene rol o tu acopio o empresa están suspendidos. Comunícate con el administrador.</p></div>';return}
   vistas[k]();
 }
@@ -953,7 +954,7 @@ function vCuenta(){
 // Cliente aparte para registrar usuarios sin cerrar la sesión de quien los crea.
 const sbAlta=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'acopio-alta'}});
 async function crearUsuario({acopioId=null,empresaId=null,nombre,email,clave,rol,proveedorId=null,minaId=null}){
-  if(rol==='minero'&&!proveedorId)throw new Error('Elige el proveedor del minero');
+  if(rol==='minero'&&!proveedorId)throw new Error('Elige el proveedor');
   if(clave.length<8)throw new Error('La contraseña debe tener al menos 8 caracteres');
   const{data,error}=await sbAlta.auth.signUp({email,password:clave});
   if(error)throw new Error(error.message.includes('registered')?'Ese correo ya está registrado':error.message);
@@ -987,14 +988,14 @@ async function vUsuarios(){
   ${tabla('Acopio '+esc(AC.nombre),USUARIOS.filter(u=>u.acopio_id))}
   ${edita?`<div class="card anim"><h3>Agregar usuario</h3><form id="fU" class="f2"><input name="nombre" placeholder="Nombre completo" required><input name="email" type="email" placeholder="Correo" required autocomplete="off">
   <input name="clave" type="text" placeholder="Contraseña inicial (mín. 8)" minlength="8" required autocomplete="off"><select name="rol" aria-label="Rol" id="uRol">${opcRol}</select>
-  <span id="uMin" style="display:none"><select name="proveedor" id="uProv" aria-label="Proveedor del minero"><option value="">Proveedor…</option>${DB.proveedores.map(p=>`<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select><select name="mina" id="uMina" aria-label="Mina (opcional)"><option value="">Todas sus minas</option></select></span><button class="dark">Crear usuario</button></form>
-  <p class="demo">${puedeEmpresaUsuarios()?'':'Los usuarios de mina los crea el administrador de la empresa. '}El minero (dueño o ingeniero) solo ve sus viajes, los rechazos y castigos con su motivo y lo liquidado; si eliges una mina, solo ve esa mina. Entrega la contraseña inicial a la persona; ella puede cambiarla en "Cuenta". Un usuario desactivado no puede entrar. Si alguien olvida su contraseña, desactívalo y crea uno nuevo, o pide al soporte que la restablezca.</p></div>`:''}`;
+  <span id="uMin" style="display:none"><select name="proveedor" id="uProv" aria-label="Proveedor"><option value="">Proveedor…</option>${DB.proveedores.map(p=>`<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select><select name="mina" id="uMina" aria-label="Mina (opcional)"><option value="">Todas sus minas</option></select></span><button class="dark">Crear usuario</button></form>
+  <p class="demo">${puedeEmpresaUsuarios()?'':'Los usuarios de proveedor los crea el administrador de la empresa. '}El proveedor (dueño, ingeniero o contador de la mina) solo ve sus viajes: báscula, calidad, precio y valor, y sus liquidaciones, en todos los acopios de la empresa donde tenga el mismo NIT; si eliges una mina, solo ve esa mina. Entrega la contraseña inicial a la persona; ella puede cambiarla en "Cuenta". Un usuario desactivado no puede entrar. Si alguien olvida su contraseña, desactívalo y crea uno nuevo, o pide al soporte que la restablezca.</p></div>`:''}`;
 }
 
 /* ============ Enviar acceso por WhatsApp (todos los roles) ============ */
 // Mismo enlace para todos: cada persona entra con su correo y ve solo lo de su rol. La contraseña no va en el mensaje.
 const QUE_VE={admin:'todo el acopio',gerente:'el reporte del acopio, pagos y hornos',bascula:'la báscula',laboratorio:'el laboratorio',patio:'el patio y las pilas',contabilidad:'los pagos a proveedores',
-  admin_empresa:'todos los acopios de la empresa',gerente_empresa:'el consolidado de la empresa',minero:'tus viajes, los rechazos y castigos con su motivo, y lo liquidado'};
+  admin_empresa:'todos los acopios de la empresa',gerente_empresa:'el consolidado de la empresa',minero:'lo que pasó por báscula (entrada, salida y neto), la calidad de cada viaje con su castigo o rechazo, el precio y el valor (estimado hasta que se liquida) y tus liquidaciones'};
 function enviarAcceso(u,nuevo){if(!u)return;
   const url=location.origin&&location.origin.startsWith('http')?location.origin+location.pathname.replace(/index\.html$/,''):'https://acopios.paisminero.com/';
   const txt=`Hola ${String(u.nombre||'').split(/\s+/)[0]}. Ya tienes acceso a la App de acopio de ${(AC&&AC.empresas&&AC.empresas.nombre)||'carbón'}.\n\nEntra aquí: ${url}\nCorreo: ${u.email||''}\nContraseña: te la envío en otro mensaje (la puedes cambiar en "Mi cuenta").\n\nVerás ${QUE_VE[u.rol]||'las pantallas de tu rol'}.\nPara tenerla como aplicación: en el celular abre el enlace en Chrome y toca ⋮ > "Agregar a la pantalla principal" (en iPhone, Safari > Compartir > "Agregar a inicio").`;
@@ -1003,33 +1004,72 @@ function enviarAcceso(u,nuevo){if(!u)return;
   <textarea id="txAcceso" rows="9" style="width:100%" aria-label="Mensaje de acceso">${esc(txt)}</textarea>
   <div class="row" style="margin-top:10px"><button class="pri" id="lnkWa" data-wa="https://wa.me/?text=${encodeURIComponent(txt)}">Enviar por WhatsApp</button><button data-copiar="txAcceso">Copiar mensaje</button></div>`)}
 
-/* ============ Mis viajes (dueño o ingeniero de mina) ============ */
-let minR='30',MIN={info:null,vs:[],liqs:[]};
+/* ============ Portal del proveedor (rol "minero" en la base) ============
+   v2.12 (decisiones de Carlos, 20-12-2026): el proveedor es otra empresa, distinta de la compradora. Ve lo que pasó por báscula
+   (entrada, salida y neto con sus horas), la calidad de cada viaje con su castigo o rechazo, el precio por tonelada y el valor
+   (estimado desde el análisis, definitivo al liquidar) y, si le vende a varios acopios de la misma empresa, todo junto. */
+let minR='30',minAc='',MIN={info:null,vs:[],liqs:[]};
 const fMill=v=>v>=1e6?'$ '+(v/1e6).toLocaleString('es-CO',{maximumFractionDigits:1})+' M':fCOP(v),fDia=d=>d?String(d).slice(8,10)+'/'+String(d).slice(5,7)+'/'+String(d).slice(0,4):'';
+const TIPO_N={BV:'Bajo volátil',MV:'Medio volátil',AV:'Alto volátil',TE:'Térmico'};
+async function rpcs(ns,args){const r=await Promise.all(ns.map((n,i)=>sb.rpc(n,args[i]||undefined)));const e=r.find(x=>x.error);if(e)throw e.error;return r.map(x=>x.data)}
 async function cargarMinero(){const desde=addDays(hoy(),-(+minR-1));
-  try{const [i,v,l]=await Promise.all([q(sb.rpc('minero_info')),q(sb.rpc('minero_viajes',{p_desde:desde})),q(sb.rpc('minero_liquidaciones'))]);
-    MIN={info:(i||[])[0]||null,vs:v||[],liqs:l||[]}}catch(e){MIN={info:null,vs:[],liqs:[]}}}
-function estadoMin(v){if(v.semaforo==='R')return['Rechazado','c-bad'];if(v.neto_kg==null)return['En báscula','c-n'];if(!v.semaforo)return['Esperando laboratorio','c-warn'];
-  if(v.liquidacion)return[v.pagada?'Pagado':'Liquidado, por pagar',v.pagada?'c-ok':'c-warn'];return['Por liquidar','c-n']}
+  try{const [i,v,l]=await rpcs(['proveedor_info','proveedor_viajes','proveedor_liquidaciones'],[null,{p_desde:desde},null]);MIN={info:(i||[])[0]||null,vs:v||[],liqs:l||[]}}
+  catch(e){if(sinRed(e.message||'')){toast('Sin conexión con el servidor: revisa la señal e inténtalo otra vez.');MIN={info:null,vs:[],liqs:[]};return}
+    // Supabase todavía sin v2.12: se usa lo de v2.11 (un acopio, solo el neto, valor solo al liquidar)
+    try{const [i,v,l]=await rpcs(['minero_info','minero_viajes','minero_liquidaciones'],[null,{p_desde:desde},null]);const I=(i||[])[0]||null;
+      MIN={info:I&&{...I,acopios:[I.acopio]},vs:(v||[]).map(x=>({...x,acopio:I&&I.acopio,estimado:false,precio_ton:x.valor!=null?x.precio_ton:null})),liqs:(l||[]).map(x=>({...x,acopio:I&&I.acopio}))}}
+    catch(e2){MIN={info:null,vs:[],liqs:[]}}}}
+function estadoMin(v){if(v.semaforo==='R')return['Rechazado','c-bad'];if(v.neto_kg==null)return['En el acopio','c-n'];if(!v.semaforo)return['Esperando laboratorio','c-warn'];
+  if(v.liquidacion)return[v.pagada?'Pagado':'Liquidado, por pagar',v.pagada?'c-ok':'c-warn'];return['Analizado, por liquidar','c-n']}
+function cabeceraProveedor(){const I=MIN.info;if(!I)return;
+  const ini=String(I.proveedor||'P').split(/\s+/).filter(w=>w.length>2).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'P';
+  $('#logoBox').textContent=ini;$('#logoBox').classList.add('prov');$('#empNombre').textContent=I.proveedor||'Proveedor';
+  const s=$('header .sub');if(s)s.textContent='Proveedor de '+(I.empresa||'la empresa compradora')}
+function tarjetaViaje(v,variosAc){const [e,c]=estadoMin(v),hora=x=>x?fFH(x).slice(6):'';
+  const cal=v.semaforo==='R'?`<b>Rechazado:</b> ${esc(v.motivo||'fuera de especificación')}`:v.semaforo==='A'?`<b>Castigo ${String(+v.castigo_pct).replace('.',',')} %:</b> ${esc(v.motivo||'')}`:v.semaforo==='V'?'<b>Cumple</b> la especificación':'<span class="mut">El laboratorio aún no lo analiza</span>';
+  return`<article class="tv">
+   <div class="tv-h"><span class="pla">${esc(v.placa)}</span><span class="d"><b>${esc(fFH(v.hora_entrada))}</b><span class="mut">${esc(v.mina||'')}${variosAc?' · '+esc(v.acopio||''):''}</span></span></div>
+   <div class="tv-b"><div><span>Entrada</span><b>${v.entrada_kg!=null?fKg(v.entrada_kg):'—'}</b><em>${hora(v.hora_entrada)}</em></div>
+    <div><span>Salida (tara)</span><b>${v.salida_kg!=null?fKg(v.salida_kg):'—'}</b><em>${v.salida_kg!=null?hora(v.hora_salida):'aún adentro'}</em></div>
+    <div class="n"><span>Neto</span><b>${v.neto_kg!=null?fT(v.neto_kg):'—'}</b><em>${v.tipo_real?esc(TIPO_N[v.tipo_real]||v.tipo_real):'declarado '+esc(v.tipo_declarado||'')}</em></div></div>
+   <p class="tv-q">${cal}</p>
+   <div class="tv-v"><span class="l"><span class="chip ${c}">${e}</span><span class="mut">${v.precio_ton!=null?fCOP(+v.precio_ton)+' / t':'Sin precio todavía'}</span><span class="tv-id mut">${esc(v.id)}${v.liquidacion?' · '+esc(v.liquidacion):''}</span></span>
+    <span class="r">${v.valor!=null?`<b>${fCOP(+v.valor)}</b>${v.estimado&&v.semaforo!=='R'?'<span class="chip c-n">Estimado</span>':''}`:'<b class="mut">—</b>'}</span></div>
+  </article>`}
 function vMina(){
-  const I=MIN.info;if(!I){$('#view').innerHTML='<div class="card"><h3>Sin datos</h3><p>Tu usuario no tiene un proveedor asignado o el acopio está suspendido. Comunícate con el administrador.</p></div>';return}
-  const vs=MIN.vs,kg=vs.reduce((a,v)=>a+(v.neto_kg||0),0),re=vs.filter(v=>v.semaforo==='R'),ca=vs.filter(v=>v.semaforo==='A'),liq=vs.filter(v=>v.valor!=null),val=liq.reduce((a,v)=>a+ +v.valor,0),
-    pag=liq.filter(v=>v.pagada).reduce((a,v)=>a+ +v.valor,0);
-  const chip=v=>{const[e,c]=estadoMin(v);return`<span class="chip ${c}">${e}</span>`};
-  $('#view').innerHTML=`<div class="cab"><div><h1>Mis viajes</h1><div class="mut">${esc(I.proveedor)}${I.mina?', '+esc(I.mina):', todas las minas'} · ${esc(I.acopio)}</div></div>
-    <div class="cab-acc"><div class="seg" role="group" aria-label="Periodo">${[['7','7 días'],['30','30 días'],['90','90 días']].map(([k,l])=>`<button data-mr="${k}" class="${minR===k?'on':''}" aria-pressed="${minR===k}">${l}</button>`).join('')}</div></div></div>
-  <div class="kp anim" style="margin-bottom:16px">
-   <div class="k"><div class="v">${cnt(vs.length,'n',vs.length)}</div><div class="t">Viajes, ${fT(kg)}</div></div>
-   <div class="k ${re.length?'r':''}"><div class="v">${cnt(re.length,'n',re.length)}</div><div class="t">Rechazados, ${fT(re.reduce((a,v)=>a+(v.neto_kg||0),0))}</div></div>
-   <div class="k ${ca.length?'w':''}"><div class="v">${cnt(ca.length,'n',ca.length)}</div><div class="t">Con castigo</div></div>
-   <div class="k"><div class="v" title="${fCOP(val)}">${fMill(val)}</div><div class="t">Liquidado, ${fMill(pag)} pagado</div></div></div>
-  <div class="card anim"><h3>Liquidaciones (${MIN.liqs.length})</h3>${MIN.liqs.length?`<div class="scroll" tabindex="0"><table class="stack"><thead><tr><th>Liquidación</th><th>Periodo</th><th class="num">Viajes</th><th class="num">Toneladas</th><th class="num">Valor${I.mina?' (tu mina)':''}</th><th>Estado</th></tr></thead><tbody>
-   ${MIN.liqs.map(l=>`<tr><td>${esc(l.numero)}</td><td>${esc(fDia(l.desde))} a ${esc(fDia(l.hasta))}</td><td class="num">${l.viajes}</td><td class="num">${fT(+l.toneladas*1000)}</td><td class="num">${fCOP(+l.valor)}</td><td>${l.estado==='pagada'?`<span class="chip c-ok">Pagada ${l.pagado_en?esc(fFH(l.pagado_en).slice(0,5)):''}</span>`:'<span class="chip c-warn">Por pagar</span>'}</td></tr>`).join('')}</tbody></table></div>`:'<p class="vacio">Aún no hay liquidaciones.</p>'}</div>
-  <div class="card anim" style="margin-top:16px"><h3>Viajes, últimos ${minR} días (${vs.length})</h3>${vs.length?`<div class="scroll" tabindex="0"><table class="stack"><thead><tr><th>Entrada</th><th>Placa</th><th>Mina</th><th class="num">Neto</th><th>Calidad</th><th>Estado</th><th class="num">Valor</th></tr></thead><tbody>
-   ${vs.map(v=>`<tr><td>${esc(fFH(v.hora_entrada))}<br><span class="mut">${esc(v.id)}</span></td><td>${esc(v.placa)}</td><td>${esc(v.mina||'')}</td><td class="num">${v.neto_kg!=null?fT(v.neto_kg):'—'}</td>
-    <td>${v.semaforo==='R'?`<b>Rechazo:</b> ${esc(v.motivo||'')}`:v.semaforo==='A'?`Castigo ${String(+v.castigo_pct).replace('.',',')} %: ${esc(v.motivo||'')}`:v.semaforo==='V'?'Cumple':'<span class="mut">Pendiente</span>'}${v.tipo_real?` <span class="mut">(${esc(({BV:'Bajo volátil',MV:'Medio volátil',AV:'Alto volátil',TE:'Térmico'})[v.tipo_real]||v.tipo_real)})</span>`:''}</td>
-    <td>${chip(v)}${v.liquidacion?`<br><span class="mut">${esc(v.liquidacion)}</span>`:''}</td><td class="num">${v.valor!=null?fCOP(+v.valor)+`<br><span class="mut">${fCOP(+v.precio_ton)}/t</span>`:'—'}</td></tr>`).join('')}</tbody></table></div>`:'<p class="vacio">Sin viajes en este periodo.</p>'}
-   <p class="demo">El valor aparece cuando el viaje queda liquidado. Un viaje rechazado se liquida en $ 0.</p></div>`;
+  const I=MIN.info;if(!I){$('#view').innerHTML='<div class="card"><h3>Sin datos</h3><p>Tu usuario no tiene un proveedor asignado o el acopio está suspendido. Comunícate con el administrador de la empresa compradora.</p></div>';return}
+  cabeceraProveedor();
+  const acs=(I.acopios||[]).filter(Boolean),varios=acs.length>1;if(minAc&&!acs.includes(minAc))minAc='';
+  const vs=minAc?MIN.vs.filter(v=>v.acopio===minAc):MIN.vs,lq=minAc?MIN.liqs.filter(l=>l.acopio===minAc):MIN.liqs,sum=(a,f)=>a.reduce((s,x)=>s+(+f(x)||0),0);
+  const kg=sum(vs,v=>v.neto_kg),re=vs.filter(v=>v.semaforo==='R'),ca=vs.filter(v=>v.semaforo==='A'),cv=vs.filter(v=>v.valor!=null),
+    val=sum(cv,v=>v.valor),est=sum(cv.filter(v=>v.estimado),v=>v.valor),liq=val-est,pag=sum(cv.filter(v=>v.pagada),v=>v.valor),
+    ok=cv.filter(v=>v.semaforo!=='R'),kgOk=sum(ok,v=>v.neto_kg),prom=kgOk?val/(kgOk/1000):0,sinA=vs.filter(v=>!v.semaforo&&v.neto_kg!=null),adentro=vs.filter(v=>v.neto_kg==null).length;
+  const G={};ok.forEach(v=>{const k=v.tipo_real||'?',g=G[k]||(G[k]={n:0,kg:0,val:0,cas:0});g.n++;g.kg+=+v.neto_kg||0;g.val+=+v.valor||0;g.cas+=(+v.castigo_pct||0)*(+v.neto_kg||0)});
+  const filas=Object.entries(G).sort((a,b)=>b[1].kg-a[1].kg);
+  $('#view').innerHTML=`<div class="cab"><div><h1>Mis viajes</h1><div class="mut">${I.mina?esc(I.mina)+(I.titulo?' (título '+esc(I.titulo)+')':''):'Todas tus minas'} · vendido a ${esc(I.empresa||'')}${varios?', '+acs.length+' acopios':acs[0]?', '+esc(acs[0]):''}</div></div>
+    <div class="cab-acc"><div class="seg" role="group" aria-label="Periodo">${[['7','7 días'],['30','30 días'],['90','90 días']].map(([k,l])=>`<button data-mr="${k}" class="${minR===k?'on':''}" aria-pressed="${minR===k}">${l}</button>`).join('')}</div>
+    ${varios?`<select id="minAc" aria-label="Acopio" style="width:auto;min-height:48px"><option value="">Todos los acopios</option>${acs.map(a=>`<option ${a===minAc?'selected':''}>${esc(a)}</option>`).join('')}</select>`:''}</div></div>
+  <div class="tab">
+   <div class="hero s5 anim" style="display:block"><div class="l">Valor de tu carbón, últimos ${minR} días</div>
+    <div class="big" style="font-size:clamp(40px,10vw,60px)">${cnt(val,'cop',fMill(val))}</div>
+    <div class="ln"><span>Liquidado <b>${fCOP(liq)}</b>, pagado <b>${fCOP(pag)}</b></span><span>Estimado sin liquidar <b>${fCOP(est)}</b></span>${sinA.length?`<span>${sinA.length} viaje${sinA.length===1?'':'s'} (${fT(sum(sinA,v=>v.neto_kg))}) esperando laboratorio</span>`:''}</div></div>
+   <div class="kp s7 anim" style="align-content:start">
+    <div class="k"><div class="v">${cnt(vs.length,'n',vs.length)}</div><div class="t">Viajes, ${fT(kg)} netas${adentro?`, ${adentro} adentro`:''}</div></div>
+    <div class="k"><div class="v">${prom?fCOP(Math.round(prom)):'—'}</div><div class="t">Precio promedio por t</div></div>
+    <div class="k ${ca.length?'w':''}"><div class="v">${cnt(ca.length,'n',ca.length)}</div><div class="t">Con castigo por calidad</div></div>
+    <div class="k ${re.length?'r':''}"><div class="v">${cnt(re.length,'n',re.length)}</div><div class="t">Rechazados, ${fT(sum(re,v=>v.neto_kg))}</div></div></div>
+   <div class="card s12 anim" style="margin:0"><h3>Acumulado por calidad</h3>${filas.length||re.length?`<div class="cq">
+    ${filas.map(([k,g])=>`<div><span class="n"><span class="sw t${k.toLowerCase()}"></span>${esc(TIPO_N[k]||k)}</span><b>${fCOP(g.val)}</b>
+      <span class="mut">${g.n} viaje${g.n===1?'':'s'} · ${fT(g.kg)} · ${g.kg?fCOP(Math.round(g.val/(g.kg/1000)))+' / t':'—'} · castigo ${g.kg?String(Math.round(g.cas/g.kg*10)/10).replace('.',','):0} %</span></div>`).join('')}
+    ${re.length?`<div class="x"><span class="n">Rechazados</span><b>$ 0</b><span class="mut">${re.length} viaje${re.length===1?'':'s'} · ${fT(sum(re,v=>v.neto_kg))}</span></div>`:''}</div>`:'<p class="vacio">Todavía no hay viajes analizados en este periodo.</p>'}
+    <p class="demo">El precio es el del tipo de carbón el día del análisis, menos el castigo por calidad. Es estimado hasta que se liquida; un viaje rechazado vale $ 0.</p></div>
+  </div>
+  <div class="card anim" style="margin-top:16px"><h3>Liquidaciones (${lq.length})</h3>${lq.length?`<div class="cq">
+   ${lq.map(l=>`<div><span class="n">${esc(l.numero)} ${l.estado==='pagada'?`<span class="chip c-ok">Pagada ${l.pagado_en?esc(fFH(l.pagado_en).slice(0,5)):''}</span>`:'<span class="chip c-warn">Por pagar</span>'}</span><b>${fCOP(+l.valor)}</b>
+     <span class="mut">${esc(fDia(l.desde))} a ${esc(fDia(l.hasta))} · ${l.viajes} viajes · ${fT(+l.toneladas*1000)}${varios?' · '+esc(l.acopio||''):''}${I.mina?' · solo tu mina':''}</span></div>`).join('')}</div>`:'<p class="vacio">Aún no hay liquidaciones.</p>'}</div>
+  <h2 class="anim" style="margin:22px 2px 12px">Viajes, últimos ${minR} días (${vs.length})</h2>
+  ${vs.length?`<div class="tvs">${vs.map(v=>tarjetaViaje(v,varios)).join('')}</div>`:'<div class="card"><p class="vacio">Sin viajes en este periodo.</p></div>'}`;
+  entrada($('#view'));
 }
 
 /* ============ Vista consolidada de la empresa ============ */
@@ -1176,6 +1216,7 @@ document.addEventListener('click',async e=>{
 document.addEventListener('change',async e=>{
   const t=e.target,d=t.dataset;
   try{
+    if(t.id==='minAc'){minAc=t.value;vMina();return}
     if(t.id==='inLogo'){try{marcaTmp.logo=await leerLogo(t.files[0]);pintarLogoPrev();toast('Logo listo: pulsa Guardar marca')}catch(err){toast(err.message)}t.value='';return}
     if(t.name==='tema'&&marcaTmp){marcaTmp.tema=t.value;document.documentElement.dataset.theme=t.value;return}
     if(t.id==='selAcopio'){location.hash='#inicio';await entrarAcopio(t.value)}

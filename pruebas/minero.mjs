@@ -1,4 +1,4 @@
-// Acceso para dueños de mina e ingenieros (rol "minero", v2.11) con el simulador.
+// Portal del proveedor (rol "minero" en la base; v2.11 + v2.12) con el simulador.
 // Uso: cd /home/claude/tools && node minero.mjs   (capturas en /home/claude/shots/minero)
 // A) el administrador crea un dueño (proveedor) y un ingeniero (una mina) y abre "Enviar acceso";
 // B) el dueño ve solo sus viajes, rechazos con motivo y lo liquidado, igual a la cuenta a mano; no entra a otras pantallas;
@@ -6,7 +6,7 @@
 import {chromium} from 'playwright';import fs from 'fs';
 const EXE=process.env.CHROME||'/opt/pw-browsers/chromium-1243/chrome-linux64/chrome',APP='file:///'+(process.env.APPDIR||'/home/claude/acopio-carbon').replace(/^\//,'')+'/index.html',OUT='/home/claude/shots/minero/';fs.mkdirSync(OUT,{recursive:true});
 const mock=fs.readFileSync('/home/claude/tools/mock-supabase.js','utf8').replace("const sesion=","window.__D=D;const sesion=");
-const qr=fs.readFileSync('/home/claude/tools/node_modules/qrcode-generator/dist/qrcode.js','utf8');
+const qr=fs.readFileSync('/home/claude/tools/node_modules/qrcode-generator/qrcode.js','utf8');
 const b=await chromium.launch({executablePath:EXE});const errs=[],R=[],fallas=[];
 const ok=(c,t)=>{R.push((c?'OK   ':'FALLA')+' '+t);if(!c)fallas.push(t)};const info=t=>R.push('     '+t);
 async function page(w,q){const p=await b.newPage({viewport:{width:w,height:w<500?844:860},deviceScaleFactor:w<500?2:1});
@@ -58,7 +58,8 @@ for(const [nom,q,mina] of [['Dueño','rol=minero&prov='+P,null],['Ingeniero','ro
   const p=await page(390,q);
   // El proveedor del simulador tiene 1 mina: para el ingeniero se le crea una 2.ª (M9) con la mitad de sus viajes y se recarga
   if(mina){await p.evaluate(P=>{__D.minas.push({id:'M9',acopio_id:'A1',proveedor_id:P,nombre:'Mina Nueva (prueba)',titulo:'X',municipio:'Samacá',titulo_vence:'2030-01-01',tipos:['MV'],tipo_defecto:'MV'});__D.viajes.filter(v=>v.proveedor_id===P).forEach((v,i)=>{if(i%2)v.mina_id='M9'})},P);await p.click('[data-mr="7"]');await p.waitForTimeout(600);await p.click('[data-mr="30"]');await p.waitForTimeout(900);info('Ingeniero: cabecera "'+(await p.$eval('.cab .mut',x=>x.innerText))+'"')}
-  const menu=await p.$$eval('#tabs a',x=>x.map(a=>a.textContent.trim()));ok(menu.join(',')==='Mis viajes',nom+': menú = '+menu.join(','));
+  const menu=await p.$$eval('#tabs a',x=>x.map(a=>a.textContent.trim()));ok(menu.length===0,nom+': sin barra de menú (una sola pantalla)'+(menu.length?' — hay: '+menu.join(','):''));
+  {const h=await p.evaluate(()=>[document.querySelector('#empNombre').textContent,document.querySelector('header .sub').textContent]);ok(/Proveedor de /.test(h[1])&&!/Coquizadora/.test(h[0]),nom+': la cabecera es la del proveedor ('+h.join(' / ')+'), no la de la empresa compradora')}
   for(const h of ['#inicio','#pagos','#bascula','#patio','#usuarios','#maestros','#hornos','#empresa']){await hash(p,h);const t=await p.textContent('h1');if(t!=='Mis viajes'){ok(false,nom+' entró a '+h+' ('+t+')')}}
   ok(true,nom+': no entra a Gerente, Pagos, Báscula, Patio, Usuarios, Datos, Hornos ni Empresa (siempre "Mis viajes")');
   const M=await p.evaluate(([P,mina])=>{const d=new Date();d.setDate(d.getDate()-29);const pd=n=>String(n).padStart(2,'0'),desde=d.getFullYear()+'-'+pd(d.getMonth()+1)+'-'+pd(d.getDate());
@@ -66,20 +67,27 @@ for(const [nom,q,mina] of [['Dueño','rol=minero&prov='+P,null],['Ingeniero','ro
     const val=v=>{const l=lab(v.id);return(v.peso_entrada_kg-v.peso_salida_kg)/1000*l.precio_ton*(1-Math.min(100,l.castigo_pct)/100)};
     const liq=vs.filter(v=>v.liquidacion_id);const otros=__D.viajes.filter(v=>v.proveedor_id!==P).length;
     return{n:vs.length,kg:vs.filter(v=>v.peso_salida_kg!=null).reduce((a,v)=>a+v.peso_entrada_kg-v.peso_salida_kg,0),rech:vs.filter(v=>lab(v.id)&&lab(v.id).semaforo==='R').length,
-      val:liq.reduce((a,v)=>a+val(v),0),nliq:liq.length,otros,ids:vs.map(v=>v.id)}},[P,mina]);
+      val:liq.reduce((a,v)=>a+val(v),0),nliq:liq.length,otros,ids:vs.map(v=>v.id),
+      est:vs.filter(v=>!v.liquidacion_id&&lab(v.id)&&v.peso_salida_kg!=null).reduce((a,v)=>a+(lab(v.id).semaforo==='R'?0:val(v)),0)}},[P,mina]);
   const kp=await p.$$eval('.kp .k',x=>x.map(k=>k.innerText.replace(/\s+/g,' ')));info(nom+' KPI: '+kp.join(' | '));
   ok(parseInt(kp[0])===M.n&&kp[0].includes((M.kg/1000).toLocaleString('es-CO',{minimumFractionDigits:1,maximumFractionDigits:1})),`${nom}: ${M.n} viajes, ${(M.kg/1000).toFixed(1)} t (a mano)`);
-  ok(parseInt(kp[1])===M.rech,`${nom}: rechazados ${kp[1]} = a mano ${M.rech}`);
-  {const t=await p.$eval('.kp .k:nth-child(4) .v',x=>x.title);ok(Math.abs(pesos(t)-M.val)<=1+M.nliq,`${nom}: liquidado ${kp[3].split(' Liquidado')[0]} (${t}) = a mano $${Math.round(M.val).toLocaleString('es-CO')} (${M.nliq} viajes)`)}
+  ok(parseInt(kp[3])===M.rech,`${nom}: rechazados ${parseInt(kp[3])} = a mano ${M.rech}`);
+  {const h=await p.$eval('.hero .ln',x=>x.innerText.replace(/\s+/g,' '));const li=pesos((h.match(/Liquidado \$ ?[\d.]+/)||['0'])[0]),es=pesos((h.match(/liquidar \$ ?[\d.]+/)||['0'])[0]);
+   ok(Math.abs(li-M.val)<=1+M.nliq,`${nom}: liquidado $${li.toLocaleString('es-CO')} = a mano $${Math.round(M.val).toLocaleString('es-CO')} (${M.nliq} viajes)`);
+   ok(Math.abs(es-M.est)<=1+M.n,`${nom}: estimado sin liquidar $${es.toLocaleString('es-CO')} = a mano $${Math.round(M.est).toLocaleString('es-CO')} (precio del análisis menos castigo)`)}
   ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),nom+': sin desborde horizontal a '+(await p.evaluate(()=>innerWidth))+' px');
-  const filas=await p.$$eval('.card:last-of-type tbody tr',x=>x.map(r=>r.innerText.replace(/\s+/g,' ')));
+  const filas=await p.$$eval('.tv',x=>x.map(r=>r.innerText.replace(/\s+/g,' ')));
   ok(filas.length===M.n&&M.ids.every(id=>filas.some(f=>f.includes(id))),`${nom}: la lista tiene sus ${M.n} viajes y ninguno de otro proveedor${mina?' u otra mina':''}`);
-  const rech=filas.filter(f=>/Rechazo:/.test(f));ok(rech.length===M.rech&&rech.every(f=>/cenizas|azufre/.test(f)),`${nom}: cada rechazo dice el motivo (${(rech[0]||'—').match(/Rechazo:[^)]*\)/)?.[0]||'sin rechazos'})`);
+  {const malos=await p.$$eval('.tv',x=>x.map(c=>[...c.querySelectorAll('.tv-b b')].map(b=>b.innerText)).filter(([e,s,n])=>s!=='—'&&Math.abs(+e.replace(/\D/g,'')-+s.replace(/\D/g,'')-Math.round(+n.replace(/[^\d,]/g,'').replace(',','.')*1000))>50));
+   ok(!malos.length,`${nom}: cada viaje muestra entrada, salida y neto, y entrada − salida = neto${malos.length?' — '+JSON.stringify(malos[0]):''}`)}
+  const rech=filas.filter(f=>/Rechazado:/.test(f));ok(rech.length===M.rech&&rech.every(f=>/cenizas|azufre/.test(f)&&/\$ 0/.test(f)&&!/Estimado/.test(f)),`${nom}: cada rechazo dice el motivo y vale $ 0 (${(rech[0]||'—').match(/Rechazado:[^)]*\)/)?.[0]||'sin rechazos'})`);
   const cast=filas.filter(f=>/Castigo [\d,]+ %:/.test(f));info(nom+': ejemplo de castigo: '+((cast[0]||'').match(/Castigo [^)]*\)/)||['—'])[0]);
-  const liqs=await p.$$eval('.card:nth-of-type(1) tbody tr, .card tbody tr',x=>x.length);
-  const ls0=0;const ls=await p.$$eval('table',t=>t[0]?[...t[0].querySelectorAll('tbody tr')].map(r=>[...r.children].map(c=>c.innerText)):[]);info(nom+': liquidaciones '+ls.map(r=>r[0]+' '+r[4]+' '+r[5]).join(' · '));
-  const sumL=ls.reduce((a,r)=>a+pesos(r[4]),0);ok(Math.abs(sumL-M.val)<=ls.length+1,`${nom}: suma de sus liquidaciones $${sumL.toLocaleString('es-CO')} = valor de sus viajes liquidados`);
-  ok(!(await p.evaluate(()=>/humedad_max|precio_ton|especificaci/i.test(document.querySelector('#view').innerText))),nom+': no aparecen especificaciones internas');
+  ok(filas.filter(f=>/Estimado/.test(f)).every(f=>!/Liquidado|Pagado/.test(f)),nom+': "Estimado" solo en viajes sin liquidar');
+  const ls=await p.$$eval('.card',cs=>{const c=cs.find(x=>/^Liquidaciones/.test(x.querySelector('h3')?.textContent||''));return c?[...c.querySelectorAll('.cq>div')].map(d=>[d.querySelector('.n').innerText,d.querySelector('b').innerText]):[]});info(nom+': liquidaciones '+ls.map(r=>r.join(' ')).join(' · '));
+  const sumL=ls.reduce((a,r)=>a+pesos(r[1]),0);ok(Math.abs(sumL-M.val)<=ls.length+1,`${nom}: suma de sus liquidaciones $${sumL.toLocaleString('es-CO')} = valor de sus viajes liquidados`);
+  {const cq=await p.$$eval('.card',cs=>{const c=cs.find(x=>/^Acumulado/.test(x.querySelector('h3')?.textContent||''));return c?[...c.querySelectorAll('.cq>div b')].map(b=>b.innerText):[]});const tot=cq.reduce((a,x)=>a+pesos(x),0);
+   ok(Math.abs(tot-(M.val+M.est))<=M.n+2,`${nom}: el acumulado por calidad suma $${tot.toLocaleString('es-CO')} = liquidado + estimado`)}
+  ok(!(await p.evaluate(()=>/humedad_max|precio_ton|cenizas_max|reglas_usadas/i.test(document.querySelector('#view').innerText))),nom+': no aparecen especificaciones internas');
   await p.evaluate(()=>window.scrollTo(0,0));await shot(p,'B_'+nom.toLowerCase()+'_390',true);
   await p.click('[data-mr="7"]');await p.waitForTimeout(800);const n7=parseInt(await p.$eval('.kp .k',k=>k.innerText));info(nom+': 7 días → '+n7+' viajes');
   if(nom==='Dueño'){await p.setViewportSize({width:1280,height:860});await p.click('[data-mr="30"]');await p.waitForTimeout(800);await shot(p,'B_dueno_1280',true)}

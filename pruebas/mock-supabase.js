@@ -136,6 +136,24 @@ const f=o.fecha||bogota(o.hora_entrada?new Date(o.hora_entrada):new Date()),ac=D
       if(n==='minero_liquidaciones')data=D.liquidaciones.filter(q=>ok&&q.acopio_id===yo.acopio_id&&q.proveedor_id===yo.proveedor_id).map(q=>{const vv=vsY.filter(v=>v.liquidacion_id===q.id);if(!vv.length)return null;
         return{numero:q.numero,desde:q.desde,hasta:q.hasta,creado_en:q.creado_en,estado:q.estado,pagado_en:q.pagado_en,viajes:vv.length,toneladas:vv.reduce((x,v)=>x+v.peso_entrada_kg-v.peso_salida_kg,0)/1000,
           valor:Math.round(vv.reduce((x,v)=>x+val(v,D.analisis_lab.find(l=>l.viaje_id===v.id)),0)*100)/100,total_liquidacion:yo.mina_id?null:q.valor_neto}}).filter(Boolean)}
+    // v2.12 · portal del proveedor: mismo NIT en los acopios de la empresa (y misma mina por título); báscula completa y valor estimado
+    if(n.startsWith('proveedor_')){const yo=D.perfiles[0],ok=yo.rol==='minero'&&yo.activo&&yo.proveedor_id,pr0=D.proveedores.find(p=>p.id===yo.proveedor_id)||{},nit=String(pr0.nit||'').replace(/\D/g,''),
+        ac0=D.acopios.find(a=>a.id===yo.acopio_id)||{},mi0=yo.mina_id?D.minas.find(m=>m.id===yo.mina_id):null,emp=D.empresas.find(e=>e.id===ac0.empresa_id)||{};
+      const acsE=D.acopios.filter(a=>a.empresa_id===ac0.empresa_id&&a.activo).map(a=>a.id),prs=!ok?[]:D.proveedores.filter(p=>acsE.includes(p.acopio_id)&&(p.id===yo.proveedor_id||(nit&&String(p.nit||'').replace(/\D/g,'')===nit))).map(p=>p.id);
+      const mis=mi0?D.minas.filter(m=>prs.includes(m.proveedor_id)&&(m.id===mi0.id||String(m.titulo||'').trim().toUpperCase()===String(mi0.titulo||'').trim().toUpperCase())).map(m=>m.id):null;
+      const vsY=D.viajes.filter(v=>prs.includes(v.proveedor_id)&&(!mis||mis.includes(v.mina_id))),acN=id=>(D.acopios.find(a=>a.id===id)||{}).nombre;
+      const ne=x=>{x=+x;return String(x===Math.trunc(x)?x:+x.toFixed(2)).replace('.',',')};
+      if(n==='proveedor_info')data=ok?[{proveedor:pr0.nombre,nit:pr0.nit,mina:mi0?mi0.nombre:null,titulo:mi0?mi0.titulo:null,empresa:emp.nombre,empresa_nit:emp.nit,acopios:[...new Set(D.proveedores.filter(p=>prs.includes(p.id)).map(p=>acN(p.acopio_id)))].sort()}]:[];
+      if(n==='proveedor_viajes')data=vsY.filter(v=>v.fecha>=a.p_desde).map(v=>{const l=D.analisis_lab.find(x=>x.viaje_id===v.id),q=v.liquidacion_id&&D.liquidaciones.find(x=>x.id===v.liquidacion_id),nk=v.peso_salida_kg!=null?v.peso_entrada_kg-v.peso_salida_kg:null;
+        let motivo=null;if(l){const s=D.especificaciones.find(e=>e.acopio_id===v.acopio_id&&e.tipo_id===l.tipo_real)||{},m=[];
+          if(l.cenizas>s.cenizas_max)m.push('cenizas '+ne(l.cenizas)+' % (máx. '+ne(s.cenizas_max)+')');if(l.azufre>s.azufre_max)m.push('azufre '+ne(l.azufre)+' % (máx. '+ne(s.azufre_max)+')');
+          if(l.semaforo!=='R'&&l.humedad>s.humedad_max)m.push('humedad '+ne(l.humedad)+' % (máx. '+ne(s.humedad_max)+')');if(l.semaforo!=='R'&&s.fsi_min>0&&l.fsi<s.fsi_min)m.push('FSI '+ne(l.fsi)+' (mín. '+ne(s.fsi_min)+')');motivo=m.join('; ')||null}
+        return{id:v.id,acopio:acN(v.acopio_id),fecha:v.fecha,hora_entrada:v.hora_entrada,hora_salida:v.hora_salida||null,placa:v.placa,mina:(D.minas.find(m=>m.id===v.mina_id)||{}).nombre,tipo_declarado:v.tipo_declarado,
+          entrada_kg:v.peso_entrada_kg,salida_kg:v.peso_salida_kg??null,neto_kg:nk,tipo_real:l?l.tipo_real:null,semaforo:l?l.semaforo:null,castigo_pct:l?l.castigo_pct:null,motivo,precio_ton:l?l.precio_ton:null,
+          valor:!l||nk==null?null:l.semaforo==='R'?0:Math.round(nk/1000*l.precio_ton*(1-Math.min(100,l.castigo_pct)/100)*100)/100,estimado:!v.liquidacion_id,liquidacion:q?q.numero:null,pagada:q?q.estado==='pagada':null}}).sort((x,y)=>String(y.hora_entrada).localeCompare(String(x.hora_entrada)));
+      if(n==='proveedor_liquidaciones')data=D.liquidaciones.filter(q=>prs.includes(q.proveedor_id)).map(q=>{const vv=vsY.filter(v=>v.liquidacion_id===q.id);if(!vv.length)return null;
+        return{numero:q.numero,acopio:acN(q.acopio_id),desde:q.desde,hasta:q.hasta,creado_en:q.creado_en,estado:q.estado,pagado_en:q.pagado_en,viajes:vv.length,toneladas:vv.reduce((x,v)=>x+v.peso_entrada_kg-v.peso_salida_kg,0)/1000,
+          valor:Math.round(vv.reduce((x,v)=>{const l=D.analisis_lab.find(y=>y.viaje_id===v.id);return x+(l.semaforo==='R'?0:(v.peso_entrada_kg-v.peso_salida_kg)/1000*l.precio_ton*(1-Math.min(100,l.castigo_pct)/100))},0)*100)/100}}).filter(Boolean)}
     if(n==='borrar_datos_acopio'){['viajes','proveedores','minas','vehiculos'].forEach(t=>D[t]=D[t].filter(x=>x.acopio_id!==a.ac))}
     return Promise.resolve({data,error:null})};
   const cliente=()=>({from:t=>new Q(t),rpc,

@@ -169,6 +169,9 @@ async function vInicio(){
   const ayer=sumT(DB.viajes.filter(v=>v.fecha===addDays(t,-1)&&v.ps!=null));
   const dias=esHoy?1:new Set(vs.map(v=>v.fecha)).size||1,meta=DB.meta*dias,pct=meta?tons/1000/meta:0;
   const pend=vs.filter(v=>estado(v)[1]==='c-info'),rech=vs.filter(v=>v.lab&&v.lab.sem==='R'),val=sumVal(done);
+  const adentro=vs.filter(v=>v.ps==null),sinPila=vs.filter(v=>!v.pila&&!(v.lab&&v.lab.sem==='R')),sinLab=vs.filter(v=>!v.lab);
+  const lq={bruto:0,desc:0,porLiq:0,porPagar:0,pagado:0};done.forEach(v=>{const x=valor(v);lq.bruto+=x.bruto;lq.desc+=x.desc;if(v.lab&&!v.liq)lq.porLiq+=x.neto});
+  (LIQG||[]).forEach(l=>{if(l.estado==='pagada')lq.pagado+=+l.valor_neto;else if(l.estado==='cerrada')lq.porPagar+=+l.valor_neto});
   const porTipo={},porOrigen={},porProv={};
   done.forEach(v=>{const tp=T(tipoDe(v)).nombre,m=M(v.mina),pn=P(v.prov).nombre;porTipo[tp]=(porTipo[tp]||0)+neto(v);porOrigen[m.municipio]=(porOrigen[m.municipio]||0)+neto(v);porProv[pn]=(porProv[pn]||0)+neto(v)});
   const qq={};done.filter(v=>v.lab).forEach(v=>{const k=v.lab.tipoReal;qq[k]=qq[k]||{w:0,hum:0,cen:0,mv:0,az:0,fsi:0};const w=neto(v);qq[k].w+=w;['hum','cen','mv','az','fsi'].forEach(x=>qq[k][x]+=v.lab[x]*w)});
@@ -194,24 +197,43 @@ async function vInicio(){
     <button id="btnWa" class="ic" aria-label="Resumen para WhatsApp">${svg('wa')}<span>Resumen<span class="dsk"> WhatsApp</span></span></button></div></div>
   ${!DB.proveedores.length?`<div class="card"><h3>La base de datos está vacía</h3><p class="mut">Registra proveedores, minas y vehículos en <a href="#maestros">Fichas</a>, o carga los datos de prueba desde allí.</p></div>`:''}
   <div class="tab">
+    <h2 class="mod s12">Resumen ${esHoy?'del día':'del periodo'}<span>Lo recibido, su valor y cuánto falta para la meta</span></h2>
     <button class="hero s5 anim" data-amp="viajes:recibidos" aria-label="Ver los viajes recibidos con peso neto"><div><div class="l">${esHoy?'Recibido hoy':'Recibido en '+rango+' días'}, toneladas netas</div>
       <div class="big">${cnt(tons,'t1',(tons/1000).toLocaleString('es-CO',{minimumFractionDigits:1,maximumFractionDigits:1}))}<small>t</small></div>
       <div class="ln"><span>Valor de compra <b>${cnt(val,'cop',fCOP(val))}</b></span>${esHoy?`<span>Frente a ayer <b>${ayer?((tons-ayer)/ayer*100>=0?'+':'')+Math.round((tons-ayer)/ayer*100)+' %':'sin datos'}</b> (ayer ${fT(ayer)})</span>`:''}</div></div>
       <div class="arc"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="tr" cx="60" cy="60" r="50" fill="none" stroke-width="12"/><circle class="va" cx="60" cy="60" r="50" fill="none" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(Math.min(1,pct)*C).toFixed(1)} ${C.toFixed(1)}"/></svg><span><b>${cnt(pct*100,'pct',Math.round(pct*100)+' %')}</b>de ${meta.toLocaleString('es-CO')} t</span></div></button>
-    ${seccion('conciliacion','Recorrido de los viajes',`<div class="rec h6">${rec}</div>${vs.length?'':'<p class="vacio">Aún no hay viajes en este periodo.</p>'}`,'s7')}
-    <div class="kp s12 anim">
+    <div class="kp kp2 s7 anim">
       <button class="k" data-amp="viajes:todos"><div class="v">${cnt(vs.length,'n',vs.length)}</div><div class="t">Viajes, ${done.length} con peso neto</div></button>
-      <button class="k ${pend.length?'w':''}" data-amp="viajes:proceso"><div class="v">${cnt(pend.length,'n',pend.length)}</div><div class="t">En proceso</div></button>
-      <button class="k ${rech.length?'r':''}" data-amp="viajes:rechazados"><div class="v">${cnt(rech.length,'n',rech.length)}</div><div class="t">Rechazados, ${fT(sumT(rech))}</div></button>
-      <button class="k" data-amp="proveedores"><div class="v">${tons?cnt(val/(tons/1000),'cop',fCOP(val/(tons/1000))):'–'}</div><div class="t">Precio medio por t</div></button>
+      <button class="k tone-val" data-amp="proveedores"><div class="v">${tons?cnt(val/(tons/1000),'cop',fCOP(val/(tons/1000))):'–'}</div><div class="t">Precio medio por t</div></button>
+      <button class="k ${pend.length?'tone-info':''}" data-amp="viajes:proceso"><div class="v">${cnt(pend.length,'n',pend.length)}</div><div class="t">En proceso</div></button>
+      <button class="k ${rech.length?'tone-bad':''}" data-amp="viajes:rechazados"><div class="v">${cnt(rech.length,'n',rech.length)}</div><div class="t">Rechazados, ${fT(sumT(rech))}</div></button>
     </div>
-    ${seccion('dias',(esHoy?'Últimos 14 días':'Toneladas por día'),barrasDia(serie,DB.meta)+`<div class="tot"><div><span class="mut">Promedio diario</span><b>${prom.toLocaleString('es-CO',{maximumFractionDigits:1})} t</b></div><div><span class="mut">Días en la meta</span><b>${cumple} de ${nd}</b></div><div><span class="mut">Mejor día</span><b>${Math.max(...serie.map(d=>d.t)).toLocaleString('es-CO',{maximumFractionDigits:1})} t</b></div><div><span class="mut">Total</span><b>${serie.reduce((a,d)=>a+d.t,0).toLocaleString('es-CO',{maximumFractionDigits:0})} t</b></div></div>`,'s8')}
-    ${seccion(ampMz,'Mezcla recibida',mzHtml,'s4')}
-    ${seccion('alertas','Alertas ('+al.length+')',al.length?al.slice(0,5).map(([c,tx,id])=>alertaFila(c,tx,id)).join('')+(al.length>5?`<p class="mut" style="margin-top:6px">y ${al.length-5} más</p>`:''):'<p class="vacio">Sin alertas.</p>','s5')}
-    ${esHoy?seccion('horas','Llegadas por hora',`<div class="hrs" role="img" aria-label="Toneladas por hora de llegada">${hrs.map((v,i)=>`<div class="${i+6===hAhora?'now':''}" title="${i+6}:00, ${fT(v)}">${v&&(i+6===hAhora||v===hmx)?`<b>${(v/1000).toLocaleString('es-CO',{maximumFractionDigits:0})}</b>`:''}<s class="gy" style="height:${(v/hmx*100).toFixed(0)}%"></s>${i+6}</div>`).join('')}</div><p class="demo">Toneladas netas por hora de llegada; en color, la hora actual.</p>`,'s7'):''}
-    ${seccion('pilas','Inventario en patio',(stock.length?`<div class="pl">${stock.map(({p,t})=>{const r=p.cap?t/1000/p.cap:0;return`<div><span>${esc(p.nombre)}</span><b>${fT(t)} <span class="mut">/ ${(p.cap||0).toLocaleString('es-CO')}</span></b><span class="tk"><s class="gx ${r>.9?'hi':cTipo(p.tipo)}" style="width:${Math.min(100,r*100).toFixed(1)}%"></s></span></div>`}).join('')}</div>`:'<p class="vacio">Sin pilas.</p>')+'<p class="demo">'+(DB.saldos?'Saldo real: lo descargado menos las salidas a hornos y ventas.':'Viajes de los últimos 30 días descargados en cada pila.')+'</p>',esHoy?'s5':'s7')}
+    <h2 class="mod s12">Recepciones pendientes<span>Toca una ficha para ver los viajes</span></h2>
+    <div class="kp kp3 s12 anim">
+      <button class="k ${adentro.length?'tone-info':''}" data-amp="viajes:adentro"><div class="v">${cnt(adentro.length,'n',adentro.length)}</div><div class="t">Camiones adentro, sin salida</div></button>
+      <button class="k ${sinPila.length?'tone-info':''}" data-amp="viajes:sinpila"><div class="v">${cnt(sinPila.length,'n',sinPila.length)}</div><div class="t">Sin descargar en pila</div></button>
+      <button class="k ${sinLab.length?'tone-info':''}" data-amp="viajes:sinlab"><div class="v">${cnt(sinLab.length,'n',sinLab.length)}</div><div class="t">Muestras por analizar</div></button>
+    </div>
+    <h2 class="mod s12">Trazabilidad<span>Cada viaje desde la báscula hasta el pago</span></h2>
+    ${seccion('conciliacion','Recorrido de los viajes',`<div class="rec h6">${rec}</div>${vs.length?'':'<p class="vacio">Aún no hay viajes en este periodo.</p>'}`,'s12')}
+    <h2 class="mod s12">Calidad<span>Promedio ponderado por toneladas y mezcla recibida</span></h2>
     ${seccion('calidad','Calidad promedio ponderada',`<div class="scroll" tabindex="0"><table class="qt"><thead><tr><th>Tipo</th><th class="num">t</th><th class="num">Hum. %</th><th class="num">Cen. %</th><th class="num">Vol. %</th><th class="num">Az. %</th><th class="num">FSI</th></tr></thead><tbody>${qRows||'<tr><td colspan="7" class="mut">Sin análisis.</td></tr>'}</tbody></table></div><p class="demo">En rojo, fuera de la especificación de compra.</p>`,'s7')}
-    ${seccion('viajes:todos','Últimos viajes',vs.length?vs.slice().reverse().slice(0,4).map(v=>vjFila(v)).join(''):'<p class="vacio">Aún no hay viajes.</p>',esHoy?'s12':'s5',vs.length>4?`<button class="lnk" data-amp="viajes:todos">Ver los ${vs.length}</button>`:'')}
+    ${seccion(ampMz,'Mezcla recibida',mzHtml,'s5')}
+    ${['admin','gerente','contabilidad'].includes(rolAc())?`<h2 class="mod s12">Liquidaciones<span>Valor de lo recibido ${esHoy?'hoy':'en '+rango+' días'} y estado de los pagos</span></h2>
+    <div class="kp kp5 s12 anim">
+      <button class="k" data-amp="proveedores"><div class="v">${cnt(lq.bruto,'cop',fMill(lq.bruto))}</div><div class="t">Valor bruto</div></button>
+      <button class="k ${lq.desc?'tone-bad':''}" data-amp="proveedores"><div class="v">${cnt(lq.desc,'cop',fMill(lq.desc))}</div><div class="t">Descuentos por calidad</div></button>
+      <a class="k tone-val" href="#pagos"><div class="v">${cnt(lq.porLiq,'cop',fMill(lq.porLiq))}</div><div class="t">Por liquidar</div></a>
+      <a class="k tone-val" href="#pagos"><div class="v">${cnt(lq.porPagar,'cop',fMill(lq.porPagar))}</div><div class="t">Liquidado, por pagar (todas)</div></a>
+      <a class="k tone-money" href="#pagos"><div class="v">${cnt(lq.pagado,'cop',fMill(lq.pagado))}</div><div class="t">Pagado (todas)</div></a>
+    </div>`:''}
+    <h2 class="mod s12">Alertas<span>Rechazos, documentos por vencer y diferencias</span></h2>
+    ${seccion('alertas','Alertas ('+al.length+')',al.length?al.slice(0,5).map(([c,tx,id])=>alertaFila(c,tx,id)).join('')+(al.length>5?`<p class="mut" style="margin-top:6px">y ${al.length-5} más</p>`:''):'<p class="vacio">Sin alertas.</p>','s12')}
+    <h2 class="mod s12">Operación<span>Ritmo de llegada, inventario en patio y últimos viajes</span></h2>
+    ${seccion('dias',(esHoy?'Últimos 14 días':'Toneladas por día'),barrasDia(serie,DB.meta)+`<div class="tot"><div><span class="mut">Promedio diario</span><b>${prom.toLocaleString('es-CO',{maximumFractionDigits:1})} t</b></div><div><span class="mut">Días en la meta</span><b>${cumple} de ${nd}</b></div><div><span class="mut">Mejor día</span><b>${Math.max(...serie.map(d=>d.t)).toLocaleString('es-CO',{maximumFractionDigits:1})} t</b></div><div><span class="mut">Total</span><b>${serie.reduce((a,d)=>a+d.t,0).toLocaleString('es-CO',{maximumFractionDigits:0})} t</b></div></div>`,esHoy?'s7':'s12')}
+    ${esHoy?seccion('horas','Llegadas por hora',`<div class="hrs" role="img" aria-label="Toneladas por hora de llegada">${hrs.map((v,i)=>`<div class="${i+6===hAhora?'now':''}" title="${i+6}:00, ${fT(v)}">${v&&(i+6===hAhora||v===hmx)?`<b>${(v/1000).toLocaleString('es-CO',{maximumFractionDigits:0})}</b>`:''}<s class="gy" style="height:${(v/hmx*100).toFixed(0)}%"></s>${i+6}</div>`).join('')}</div><p class="demo">Toneladas netas por hora de llegada; en color, la hora actual.</p>`,'s5'):''}
+    ${seccion('pilas','Inventario en patio',(stock.length?`<div class="pl">${stock.map(({p,t})=>{const r=p.cap?t/1000/p.cap:0;return`<div><span>${esc(p.nombre)}</span><b>${fT(t)} <span class="mut">/ ${(p.cap||0).toLocaleString('es-CO')}</span></b><span class="tk"><s class="gx ${r>.9?'hi':cTipo(p.tipo)}" style="width:${Math.min(100,r*100).toFixed(1)}%"></s></span></div>`}).join('')}</div>`:'<p class="vacio">Sin pilas.</p>')+'<p class="demo">'+(DB.saldos?'Saldo real: lo descargado menos las salidas a hornos y ventas.':'Viajes de los últimos 30 días descargados en cada pila.')+'</p>','s5')}
+    ${seccion('viajes:todos','Últimos viajes',vs.length?vs.slice().reverse().slice(0,4).map(v=>vjFila(v)).join(''):'<p class="vacio">Aún no hay viajes.</p>','s7',vs.length>4?`<button class="lnk" data-amp="viajes:todos">Ver los ${vs.length}</button>`:'')}
   </div>`;
 }
 function hoja(titulo,html){modal(`<div class="hoja-h"><button data-close class="volver" aria-label="Volver">${svg('back')}Volver</button><h2>${esc(titulo)}</h2></div><div class="hoja-c">${html}</div>`,true)}
@@ -241,6 +263,9 @@ function ampliar(k){
   if(k==='viajes:todos')return listaViajes('Viajes ('+per+')',vs);
   if(k==='viajes:recibidos')return listaViajes('Recibido con peso neto ('+per+')',done);
   if(k==='viajes:proceso')return listaViajes('Viajes en proceso',vs.filter(v=>estado(v)[1]==='c-info'),'Les falta salida, laboratorio o pila.');
+  if(k==='viajes:adentro')return listaViajes('Camiones adentro ('+per+')',vs.filter(v=>v.ps==null),'Entraron por báscula y aún no tienen pesaje de salida.');
+  if(k==='viajes:sinpila')return listaViajes('Sin descargar en pila ('+per+')',vs.filter(v=>!v.pila&&!(v.lab&&v.lab.sem==='R')),'El patio aún no los asigna a una pila.');
+  if(k==='viajes:sinlab')return listaViajes('Muestras por analizar ('+per+')',vs.filter(v=>!v.lab),'El laboratorio aún no registra su análisis.');
   if(k==='viajes:rechazados')return listaViajes('Rechazados por calidad',vs.filter(v=>v.lab&&v.lab.sem==='R'),'Se pagan en $0.');
   if(k==='tipo')return tablaGrupo('Por tipo de carbón ('+per+')',agrupar(vs,tipoDe,v=>T(tipoDe(v)).nombre,v=>'precio actual '+fCOP(T(tipoDe(v)).precio)+'/t'));
   if(k==='origen')return tablaGrupo('Por origen ('+per+')',agrupar(vs,v=>v.mina,v=>M(v.mina).nombre,v=>M(v.mina).municipio+', título '+M(v.mina).titulo));
@@ -400,8 +425,8 @@ async function vPagos(){
   $('#view').innerHTML=`<div class="cab"><div><h1>Pagos a proveedores</h1><div class="mut">Por liquidar, liquidaciones y pagadas</div></div>
   <div class="cab-acc"><div class="seg" role="group" aria-label="Periodo por liquidar">${[['hoy','Hoy'],['7','7 días'],['30','30 días']].map(([k,l])=>`<button data-pr="${k}" class="${pagoR===k?'on':''}" aria-pressed="${pagoR===k}">${l}</button>`).join('')}</div></div></div>
   <div class="kpis anim"><div class="kpi hero"><div class="l">Por liquidar (${pagoR==='hoy'?'hoy':pagoR+' días'})</div><div class="v" style="font-size:clamp(26px,4vw,40px)">${cnt(tot,'cop',fCOP(tot))}</div><div class="d" style="color:var(--heromut)">${Object.keys(pr).length} proveedor${Object.keys(pr).length===1?'':'es'}</div></div>
-   <div class="kpi"><div class="l">Liquidado sin pagar</div><div class="v" style="font-size:clamp(26px,4vw,40px);color:var(--val)">${cnt(porPagar,'cop',fCOP(porPagar))}</div><div class="d mut">${LIQS.filter(l=>l.estado==='cerrada').length} liquidación(es)</div></div>
-   <div class="kpi"><div class="l">Pagado</div><div class="v" style="font-size:clamp(26px,4vw,40px);color:var(--money)">${cnt(pagado,'cop',fCOP(pagado))}</div><div class="d mut">${LIQS.filter(l=>l.estado==='pagada').length} liquidación(es)</div></div></div>
+   <div class="kpi tone-val"><div class="l">Liquidado sin pagar</div><div class="v" style="font-size:clamp(26px,4vw,40px);color:var(--val)">${cnt(porPagar,'cop',fCOP(porPagar))}</div><div class="d mut">${LIQS.filter(l=>l.estado==='cerrada').length} liquidación(es)</div></div>
+   <div class="kpi tone-money"><div class="l">Pagado</div><div class="v" style="font-size:clamp(26px,4vw,40px);color:var(--money)">${cnt(pagado,'cop',fCOP(pagado))}</div><div class="d mut">${LIQS.filter(l=>l.estado==='pagada').length} liquidación(es)</div></div></div>
   ${prs.length?`<div class="card anim"><h3>A pagar por proveedor</h3><div class="pbars">${prs.map(([id,x])=>`<div><span class="n">${esc(P(id).nombre)}</span><span class="t2"><i class="gx" style="width:${((x.b-x.d)/mxP*100).toFixed(1)}%"></i>${x.d?`<u class="gx" style="width:${(x.d/mxP*100).toFixed(1)}%"></u>`:''}</span><b>${fCOP(x.b-x.d)}</b></div>`).join('')}</div><p class="demo">En color lo que se paga; rayado, el descuento por calidad.</p></div>`:''}
   <div class="card anim"><h3>Viajes por liquidar</h3><div class="scroll" tabindex="0"><table class="stack"><thead><tr><th>Proveedor</th><th class="num">Viajes</th><th class="num">Toneladas</th><th class="num">Valor bruto</th><th class="num">Desc. calidad</th><th class="num">A pagar</th><th></th></tr></thead><tbody>
   ${Object.entries(pr).sort((a,b)=>(b[1].b-b[1].d)-(a[1].b-a[1].d)).map(([id,x])=>`<tr><td>${esc(P(id).nombre)}${x.r?` <span class="chip c-bad">${x.r} rechazo${x.r>1?'s':''}</span>`:''}</td><td class="num">${x.n}</td><td class="num">${fT(x.kg)}</td><td class="num">${fCOP(x.b)}</td><td class="num">${fCOP(x.d)}</td><td class="num"><b>${fCOP(x.b-x.d)}</b></td>
@@ -723,9 +748,9 @@ function vPatio(){
 
 /* ============ Marca de la empresa: logo y tema ============ */
 let marcaTmp=null;
-const TEMAS=[['clara','Clara','#eceef0','#fff','#15171a'],['gris','Gris','#d3d7dc','#eceef1','#363c44'],['oscura','Oscura','#0e1012','#181b1f','#000']];
+const TEMAS=[['grafito','Grafito','#111827','#1f2937','#0b1120'],['clara','Clara','#eceef0','#fff','#15171a'],['gris','Gris','#d3d7dc','#eceef1','#363c44'],['oscura','Oscura','#0e1012','#181b1f','#000']];
 function vMarca(){
-  const e=AC.empresas||{};marcaTmp={logo:e.logo||null,tema:e.tema||'clara'};
+  const e=AC.empresas||{};marcaTmp={logo:e.logo||null,tema:e.tema||'grafito'};
   return`<details class="card" open><summary>Marca de ${esc(e.nombre||'la empresa')}</summary>
   <p class="mut">El logo y el tema se aplican a todos los acopios y usuarios de la empresa.</p>
   <div class="row" style="align-items:flex-start;gap:16px">
@@ -879,7 +904,7 @@ function hojaMas(){const k=vistaActual(),p=permitidas().slice(4);
   modal(`<div class="row" style="justify-content:space-between"><h2 style="margin:0">Más secciones</h2><button data-close>Cerrar</button></div><div class="hoja">${p.map(h=>`<a href="#${h}" data-close class="${h===k?'on':''}">${svg(h)}${NOMBRES[h]}</a>`).join('')}</div>`)}
 const LS=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k)||'null');localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
 function aplicarMarca(){
-  const e=(AC&&AC.empresas)||(YO?null:LS('ultima_marca'))||{},tema=['oscura','gris','clara'].includes(e.tema)?e.tema:'clara';
+  const e=(AC&&AC.empresas)||(YO?null:LS('ultima_marca'))||{},tema=['grafito','oscura','gris','clara'].includes(e.tema)?e.tema:'grafito';
   document.documentElement.dataset.theme=tema;
   const tc=document.querySelector('meta[name=theme-color]');if(tc)tc.content=getComputedStyle(document.documentElement).getPropertyValue('--top').trim()||'#16181b';
   const ini=(e.nombre||'Acopio Carbón').split(/\s+/).filter(w=>w.length>2).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'AC';
@@ -1112,9 +1137,9 @@ function vMina(){
     <div class="ln"><span>Liquidado <b>${fCOP(liq)}</b>, pagado <b class="pag">${fCOP(pag)}</b></span><span>Estimado sin liquidar <b class="est">${fCOP(est)}</b></span>${sinA.length?`<span>${sinA.length} viaje${sinA.length===1?'':'s'} (${fT(sum(sinA,v=>v.neto_kg))}) esperando laboratorio</span>`:''}</div></div>
    <div class="kp s7 anim" style="align-content:start">
     <div class="k"><div class="v">${cnt(vs.length,'n',vs.length)}</div><div class="t">Viajes, ${fT(kg)} netas${adentro?`, ${adentro} adentro`:''}</div></div>
-    <div class="k"><div class="v val">${prom?fCOP(Math.round(prom)):'—'}</div><div class="t">Precio promedio por t</div></div>
-    <div class="k ${ca.length?'w':''}"><div class="v">${cnt(ca.length,'n',ca.length)}</div><div class="t">Con castigo por calidad</div></div>
-    <div class="k ${re.length?'r':''}"><div class="v">${cnt(re.length,'n',re.length)}</div><div class="t">Rechazados, ${fT(sum(re,v=>v.neto_kg))}</div></div></div>
+    <div class="k tone-val"><div class="v">${prom?fCOP(Math.round(prom)):'—'}</div><div class="t">Precio promedio por t</div></div>
+    <div class="k ${ca.length?'tone-val':''}"><div class="v">${cnt(ca.length,'n',ca.length)}</div><div class="t">Con castigo por calidad</div></div>
+    <div class="k ${re.length?'tone-bad':''}"><div class="v">${cnt(re.length,'n',re.length)}</div><div class="t">Rechazados, ${fT(sum(re,v=>v.neto_kg))}</div></div></div>
    <div class="card s12 anim" style="margin:0"><h3>Acumulado por calidad</h3>${filas.length||re.length?`<div class="cq">
     ${filas.map(([k,g])=>`<div><span class="n"><span class="sw t${k.toLowerCase()}"></span>${esc(TIPO_N[k]||k)}</span><b>${fCOP(g.val)}</b>
       <span class="mut">${g.n} viaje${g.n===1?'':'s'} · ${fT(g.kg)} · ${g.kg?fCOP(Math.round(g.val/(g.kg/1000)))+' / t':'—'} · castigo ${g.kg?String(Math.round(g.cas/g.kg*10)/10).replace('.',','):0} %</span></div>`).join('')}

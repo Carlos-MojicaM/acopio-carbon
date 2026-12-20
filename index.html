@@ -730,7 +730,7 @@ body.en-login main.wrap{max-width:none;padding:0}
 .flujo{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;padding-top:8px}
 .flujo span{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:99px;border:1px solid var(--logingrid);background:#ffffff0a;font-size:13px;color:var(--loginink)}
 .flujo span+span::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ember);margin-right:2px}
-@media(max-width:899px){.acc-id{padding:20px 22px 22px;gap:12px}.acc-id h1{font-size:22px;max-width:none;margin-top:2px}.acc-id .desk,.acc-id .flujo{display:none}.acc-form{place-items:start center;padding-top:24px}}
+@media(max-width:899px){.acc-id{padding:20px 22px 22px;gap:12px}.acc-id h1{font-size:22px;max-width:none;margin-top:2px}.acc-id .desk{display:none}.acc-form{place-items:start center;padding-top:24px}}
 .acc-form{background:var(--sfa);display:grid;place-items:center;padding:28px 22px 36px}
 :root:is([data-theme=oscura],[data-theme=grafito]) .acc-form{background:var(--sfb)}
 .acc-form form,.acc-form .pie{width:100%;max-width:400px}
@@ -806,6 +806,32 @@ a.k{text-decoration:none;color:inherit}
  body.sin-menu header::after{inset:auto 0 0 0;width:auto;height:1px}
  body.sin-menu #btnCuenta{margin-left:auto;align-self:center}
 }
+
+/* v3.3 · Órbita animada del acceso: anillo 3D de tarjetas de vidrio alrededor del acopio y sello de texto giratorio */
+.orbita{position:relative;height:360px;margin:4px 0 0;perspective:1100px}
+.orb-esc{position:absolute;inset:0;transform-style:preserve-3d}
+.orb-inc{position:absolute;inset:0;transform-style:preserve-3d;transform:rotateX(-24deg) rotateZ(-4deg)}
+.orb-anillo{position:absolute;inset:0;transform-style:preserve-3d;animation:orbGira 28s linear infinite}
+.orb-t{position:absolute;left:50%;top:50%;width:158px;margin:-38px 0 0 -79px;transform-style:preserve-3d;transform:rotateY(var(--a)) translateZ(var(--r,210px))}
+.orb-cara{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;align-items:center;padding:12px 14px;border-radius:16px;color:var(--loginink);
+  background:linear-gradient(160deg,#ffffff24,#ffffff0a);border:1px solid #ffffff2e;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+  box-shadow:inset 0 1px 0 #ffffff33,0 18px 40px -18px #000000cc;animation:orbContra 28s linear infinite}
+.orb-cara svg{grid-row:span 2;width:26px;height:26px;color:var(--ember);filter:drop-shadow(0 0 8px var(--emberglow))}
+.orb-cara b{font-size:15px;line-height:1.1}.orb-cara span{font-size:12px;color:var(--loginmut);line-height:1.25}
+.orb-nucleo{position:absolute;left:50%;top:50%;width:132px;height:132px;margin:-66px 0 0 -66px;border-radius:50%;display:grid;place-content:center;justify-items:center;gap:6px;color:#fff;
+  background:radial-gradient(circle at 35% 30%,#3a4558,#141b27 70%);box-shadow:inset 0 2px 0 #ffffff26,0 0 0 1px #ffffff1f,0 0 0 14px #ffffff08,0 0 70px -6px var(--emberglow)}
+.orb-nucleo svg{width:40px;height:40px;position:relative;z-index:1}.orb-nucleo b{font-size:14px;position:relative;z-index:1}
+.orb-brasa{position:absolute;inset:18px;border-radius:50%;background:radial-gradient(circle,#e8572a66,transparent 70%);animation:orbLate 3.2s ease-in-out infinite}
+.orb-sello{position:absolute;right:2%;top:0;width:104px;height:104px;animation:orbSello 18s linear infinite;pointer-events:none}
+.orb-sello text{font:700 10.5px/1 var(--f);letter-spacing:.14em;fill:var(--loginink);opacity:.85}
+@keyframes orbGira{to{transform:rotateY(-360deg)}}
+@keyframes orbContra{from{transform:rotateY(calc(-1 * var(--a)))}to{transform:rotateY(calc(-1 * var(--a) + 360deg))}}
+@keyframes orbSello{to{transform:rotate(360deg)}}
+@keyframes orbLate{50%{opacity:.45;transform:scale(.88)}}
+@media(max-width:899px){.orbita{height:240px;margin:0 -10px}.orb-t{--r:124px;width:112px;margin:-22px 0 0 -56px}.orb-cara{padding:9px 10px;gap:1px 8px}.orb-cara span{display:none}.orb-cara svg{width:20px;height:20px;grid-row:auto}
+ .orb-nucleo{width:96px;height:96px;margin:-48px 0 0 -48px}.orb-nucleo svg{width:30px;height:30px}.orb-nucleo b{font-size:12px}.orb-sello{width:74px;height:74px;right:4px;top:-6px}}
+@media(min-width:1280px){.orbita{height:400px}.orb-t{--r:240px}}
+@media (prefers-reduced-motion:reduce){.orb-anillo,.orb-cara,.orb-sello,.orb-brasa{animation:none!important}.orb-cara{transform:rotateY(calc(-1 * var(--a)))}}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>

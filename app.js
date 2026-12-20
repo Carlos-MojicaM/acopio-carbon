@@ -927,7 +927,7 @@ function pintarCabecera(){
   }else sub.textContent=AC?AC.nombre+', '+AC.codigo:'Recepción de carbón metalúrgico';
 }
 /* ============ Acceso (v3.1): identidad a la izquierda, formulario a la derecha, soporte, estado y recuperación ============ */
-const VERSION='v2.14';
+const VERSION='v3.3';
 // Canal de soporte de la plataforma: se muestra solo si está lleno (WhatsApp con indicativo, sin espacios: '573001234567')
 const SOPORTE={whatsapp:'',correo:''};
 const ICO_WA='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/></svg>',
@@ -937,6 +937,15 @@ const soporteHtml=(motivo)=>{const m=encodeURIComponent(motivo||'Hola, necesito 
 async function estadoSistema(){const el=$('#estSis');if(!el)return;
   try{const r=await fetch(SUPABASE_URL+'/auth/v1/health',{headers:{apikey:SUPABASE_KEY},cache:'no-store'});el.className='estado-sis '+(r.ok?'ok':'mal');el.lastChild.textContent=r.ok?'Sistema operativo':'El servidor no responde; inténtalo en unos minutos'}
   catch(e){el.className='estado-sis mal';el.lastChild.textContent=navigator.onLine===false?'Sin internet en este equipo':'No hay conexión con el servidor'}}
+// Órbita del acceso (v3.3, idea del "Hero 79" de shadcnspace, hecha desde cero): el acopio al centro, un anillo 3D de tarjetas
+// de vidrio con cada etapa del viaje girando a su alrededor y un sello de texto que rota. Con "reducir movimiento" queda quieta.
+const ETAPAS_ORB=[['bascula','Báscula','Peso de entrada y salida'],['laboratorio','Laboratorio','Cenizas, volátiles y azufre'],['patio','Patio','Pila y saldo en patio'],
+  ['pagos','Liquidación','Precio y castigo por calidad'],['mina','Proveedor','Ve sus viajes y pagos'],['hornos','Coque','Del patio a los hornos']];
+function orbitaHtml(){const n=ETAPAS_ORB.length;
+  return`<div class="orbita" aria-hidden="true"><div class="orb-esc"><div class="orb-inc"><div class="orb-anillo">
+   ${ETAPAS_ORB.map(([k,t,s],i)=>`<div class="orb-t" style="--a:${(360/n*i).toFixed(2)}deg"><div class="orb-cara">${svg(k)}<b>${t}</b><span>${s}</span></div></div>`).join('')}
+   </div></div><div class="orb-nucleo"><span class="orb-brasa"></span>${svg('bascula')}<b>Tu acopio</b></div></div>
+   <svg class="orb-sello" viewBox="0 0 120 120"><defs><path id="orbTxt" d="M60,60 m-46,0 a46,46 0 1,1 92,0 a46,46 0 1,1 -92,0"/></defs><text><textPath href="#orbTxt">TRAZABILIDAD · CALIDAD · PAGO JUSTO · </textPath></text></svg></div>`}
 function vLogin(){
   $('#tabs').innerHTML='';aplicarMarca();const bc=$('#btnCuenta');if(bc)bc.remove();document.body.classList.add('en-login');
   const nom=$('#empNombre').textContent,logo=$('#logoBox').innerHTML,sop=soporteHtml();
@@ -945,7 +954,7 @@ function vLogin(){
     <div class="marca"><span class="logo-box" aria-hidden="true">${logo}</span><div><div class="emp">${esc(nom)}</div><div class="sub2">Recepción de carbón metalúrgico</div></div></div>
     <h1>Controla la recepción, calidad y liquidación del carbón en un solo lugar.</h1>
     <p class="desk">Cada viaje queda trazado desde la báscula hasta el pago: peso, análisis de laboratorio, pila, liquidación y proveedor.</p>
-    <div class="flujo" aria-label="Recorrido de cada viaje"><span>Báscula</span><span>Laboratorio</span><span>Patio</span><span>Liquidación</span><span>Pago</span></div>
+    ${orbitaHtml()}
    </section>
    <section class="acc-form">
     <form id="fLogin" method="post" action="#" novalidate autocomplete="on">

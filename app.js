@@ -168,7 +168,7 @@ async function vInicio(){
   const{t,vs,done,etapas}=datosGerente(),tons=sumT(done),esHoy=rango==='hoy';
   const ayer=sumT(DB.viajes.filter(v=>v.fecha===addDays(t,-1)&&v.ps!=null));
   const dias=esHoy?1:new Set(vs.map(v=>v.fecha)).size||1,meta=DB.meta*dias,pct=meta?tons/1000/meta:0;
-  const pend=vs.filter(v=>estado(v)[1]==='c-warn'),rech=vs.filter(v=>v.lab&&v.lab.sem==='R'),val=sumVal(done);
+  const pend=vs.filter(v=>estado(v)[1]==='c-info'),rech=vs.filter(v=>v.lab&&v.lab.sem==='R'),val=sumVal(done);
   const porTipo={},porOrigen={},porProv={};
   done.forEach(v=>{const tp=T(tipoDe(v)).nombre,m=M(v.mina),pn=P(v.prov).nombre;porTipo[tp]=(porTipo[tp]||0)+neto(v);porOrigen[m.municipio]=(porOrigen[m.municipio]||0)+neto(v);porProv[pn]=(porProv[pn]||0)+neto(v)});
   const qq={};done.filter(v=>v.lab).forEach(v=>{const k=v.lab.tipoReal;qq[k]=qq[k]||{w:0,hum:0,cen:0,mv:0,az:0,fsi:0};const w=neto(v);qq[k].w+=w;['hum','cen','mv','az','fsi'].forEach(x=>qq[k][x]+=v.lab[x]*w)});
@@ -240,7 +240,7 @@ function ampliar(k){
   if(k.startsWith('etapa:')){const e=etapas.find(x=>'etapa:'+x.k===k);return e.k==='entrada'?listaViajes('Entraron a báscula ('+per+')',e.vs):listaViajes(e.n+': faltan '+e.falta.length,e.falta,'Viajes '+e.fl+' en el periodo.')}
   if(k==='viajes:todos')return listaViajes('Viajes ('+per+')',vs);
   if(k==='viajes:recibidos')return listaViajes('Recibido con peso neto ('+per+')',done);
-  if(k==='viajes:proceso')return listaViajes('Viajes en proceso',vs.filter(v=>estado(v)[1]==='c-warn'),'Les falta salida, laboratorio o pila.');
+  if(k==='viajes:proceso')return listaViajes('Viajes en proceso',vs.filter(v=>estado(v)[1]==='c-info'),'Les falta salida, laboratorio o pila.');
   if(k==='viajes:rechazados')return listaViajes('Rechazados por calidad',vs.filter(v=>v.lab&&v.lab.sem==='R'),'Se pagan en $0.');
   if(k==='tipo')return tablaGrupo('Por tipo de carbón ('+per+')',agrupar(vs,tipoDe,v=>T(tipoDe(v)).nombre,v=>'precio actual '+fCOP(T(tipoDe(v)).precio)+'/t'));
   if(k==='origen')return tablaGrupo('Por origen ('+per+')',agrupar(vs,v=>v.mina,v=>M(v.mina).nombre,v=>M(v.mina).municipio+', título '+M(v.mina).titulo));

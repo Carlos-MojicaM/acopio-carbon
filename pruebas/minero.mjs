@@ -19,34 +19,37 @@ const pesos=t=>+String(t).replace(/[^\d-]/g,'');
 process.on('unhandledRejection',e=>{console.log(R.join('\n'));console.log('EXCEPCIÓN',e);process.exit(1)});
 
 /* A) Solo el administrador de la empresa crea minas, proveedores, vehículos y usuarios de mina */
-{const pq=await page(1280,'rol=admin');await hash(pq,'#usuarios');const o=await pq.$$eval('#uRol option',x=>x.map(o=>o.value));ok(!o.includes('minero'),'El administrador del ACOPIO no ofrece el rol Minero ('+o.join(', ')+')');
+{const pq=await page(1280,'rol=admin');await hash(pq,'#usuarios');const o=await pq.$$eval('#uRol option',x=>x.map(o=>o.value));ok(!o.includes('minero')&&!(await pq.$('#fUP')),'El administrador del ACOPIO no da acceso a proveedores ('+o.join(', ')+')');
  await hash(pq,'#maestros');await pq.evaluate(()=>document.querySelectorAll('details.card').forEach(d=>d.open=true));
  const f=await pq.evaluate(()=>({fP:!!document.querySelector('#fP'),fM:!!document.querySelector('#fM'),addV:!!document.querySelector('#addV'),seccion:!!document.querySelector('#fx-prov'),fechas:[...document.querySelectorAll('[data-rv],[data-tv]')].every(i=>i.disabled)}));
  ok(f.seccion&&!f.fP&&!f.fM&&!f.addV&&f.fechas,'Administrador del acopio: ve proveedores, minas y vehículos pero no los crea ni cambia '+JSON.stringify(f));await shot(pq,'A0_datos_admin_acopio_1280');await pq.close()}
 {const pb=await page(390,'rol=bascula');await pb.fill('#inPl','QQQ999');await pb.click('#btnPl');await pb.waitForTimeout(600);const t=await pb.$eval('#view',x=>x.innerText);ok(!!(await pb.$('#regV')),'Báscula con placa nueva: puede registrar el vehículo (registra vehículo, peso y origen)');await pb.close()}
 const pa=await page(1280,'rol=admin_empresa');await hash(pa,'#usuarios');
 {await hash(pa,'#maestros');const f=await pa.evaluate(()=>!!document.querySelector('#fP')&&!!document.querySelector('#fM')&&!!document.querySelector('#addV'));ok(f,'Administrador de la EMPRESA: crea proveedores, minas y vehículos');await hash(pa,'#usuarios')}
-const opc=await pa.$$eval('#uRol option',x=>x.map(o=>o.value));ok(opc.includes('minero'),'Usuarios ofrece el rol Minero ('+opc.join(', ')+')');
-ok(!(await pa.isVisible('#uProv')),'Proveedor y mina ocultos mientras el rol no es Minero');
-await pa.selectOption('#uRol','minero');await pa.waitForTimeout(150);ok(await pa.isVisible('#uProv'),'Al elegir Minero aparecen Proveedor y Mina');
-// sin proveedor no se crea
-await pa.fill('#fU [name=nombre]','Sin Proveedor');await pa.fill('#fU [name=email]','sinprov@prueba.co');await pa.fill('#fU [name=clave]','Clave-12345');
-await pa.click('#fU button');await pa.waitForTimeout(600);ok(!(await pa.evaluate(()=>__D.perfiles.some(p=>p.email==='sinprov@prueba.co'))),'Sin proveedor no se crea el usuario');
+const opc=await pa.$$eval('#uRol option',x=>x.map(o=>o.value));ok(!opc.includes('minero')&&opc[0]===''&&(await pa.$eval('#uRol',s=>s.value))==='','Personal: el rol no trae ninguno por defecto y no incluye Proveedor ('+opc.join(', ')+')');
+ok(!!(await pa.$('#fUP')),'Hay un formulario aparte: "Dar acceso a un proveedor"');
+// personal sin elegir rol: no se crea
+await pa.fill('#fU [name=nombre]','Sin Rol');await pa.fill('#fU [name=email]','sinrol@prueba.co');await pa.fill('#fU [name=clave]','Clave-12345');await pa.click('#fU button');await pa.waitForTimeout(600);
+ok(!(await pa.evaluate(()=>__D.perfiles.some(p=>p.email==='sinrol@prueba.co'))),'Personal sin rol elegido: no se crea (antes quedaba como Báscula)');
+// proveedor sin proveedor elegido: no se crea
+await pa.fill('#fUP [name=nombre]','Sin Proveedor');await pa.fill('#fUP [name=telefono]','300 111 2233');await pa.fill('#fUP [name=email]','sinprov@prueba.co');await pa.fill('#fUP [name=clave]','Clave-12345');
+await pa.click('#fUP button');await pa.waitForTimeout(600);ok(!(await pa.evaluate(()=>__D.perfiles.some(p=>p.email==='sinprov@prueba.co'))),'Sin proveedor no se crea el usuario');
 const P='P2',nomP=await pa.evaluate(id=>__D.proveedores.find(p=>p.id===id).nombre,P);
 const minas=await pa.evaluate(id=>__D.minas.filter(m=>m.proveedor_id===id).map(m=>m.id),P);
 await pa.selectOption('#uProv',P);await pa.waitForTimeout(150);
 const opM=await pa.$$eval('#uMina option',x=>x.map(o=>o.value));ok(opM.length===minas.length+1&&minas.every(m=>opM.includes(m)),`Mina muestra solo las de ${nomP} (${opM.length-1}) y "Todas sus minas"`);
-await pa.fill('#fU [name=nombre]','Dueño Prueba');await pa.fill('#fU [name=email]','dueno@prueba.co');await pa.fill('#fU [name=clave]','Clave-12345');
-await shot(pa,'A1_crear_minero_1280');await pa.click('#fU button');await pa.waitForTimeout(1300);
-const du=await pa.evaluate(()=>__D.perfiles.find(p=>p.email==='dueno@prueba.co'));ok(du&&du.rol==='minero'&&du.proveedor_id===P&&!du.mina_id,'Dueño creado: rol minero, proveedor '+(du&&du.proveedor_id)+', todas las minas');
+await pa.fill('#fUP [name=nombre]','Dueño Prueba');await pa.fill('#fUP [name=telefono]','300 123 4567');await pa.fill('#fUP [name=email]','dueno@prueba.co');await pa.fill('#fUP [name=clave]','Clave-12345');
+await shot(pa,'A1_crear_proveedor_1280');await pa.click('#fUP button');await pa.waitForTimeout(1300);
+const du=await pa.evaluate(()=>__D.perfiles.find(p=>p.email==='dueno@prueba.co'));ok(du&&du.rol==='minero'&&du.proveedor_id===P&&!du.mina_id&&du.telefono==='+573001234567','Dueño creado: rol Proveedor fijo, proveedor '+(du&&du.proveedor_id)+', todas las minas, celular '+(du&&du.telefono));
 const msg=await pa.$eval('#txAcceso',x=>x.value).catch(()=>'');const wa=await pa.$eval('#lnkWa',x=>x.dataset.wa).catch(()=>'');
 ok(/dueno@prueba\.co/.test(msg)&&/http|acopios/.test(msg)&&!msg.includes('Clave-12345')&&wa.startsWith('https://wa.me/?text='),'Al crear se abre "Enviar acceso": enlace y correo, sin la contraseña, con botón de WhatsApp');
 info('Mensaje: '+msg.replace(/\n+/g,' / ').slice(0,260));await shot(pa,'A2_enviar_acceso_1280');await pa.click('#mbox [data-close]');await pa.waitForTimeout(300);
-await pa.selectOption('#uRol','minero');await pa.selectOption('#uProv',P);await pa.waitForTimeout(150);await pa.selectOption('#uMina',minas[0]);
-await pa.fill('#fU [name=nombre]','Ingeniero Prueba');await pa.fill('#fU [name=email]','ingeniero@prueba.co');await pa.fill('#fU [name=clave]','Clave-12345');await pa.click('#fU button');await pa.waitForTimeout(1300);
+await pa.selectOption('#uProv',P);await pa.waitForTimeout(150);await pa.selectOption('#uMina',minas[0]);
+await pa.fill('#fUP [name=nombre]','Ingeniero Prueba');await pa.fill('#fUP [name=telefono]','3109998877');await pa.fill('#fUP [name=email]','ingeniero@prueba.co');await pa.fill('#fUP [name=clave]','Clave-12345');await pa.click('#fUP button');await pa.waitForTimeout(1300);
 const ing=await pa.evaluate(()=>__D.perfiles.find(p=>p.email==='ingeniero@prueba.co'));ok(ing&&ing.mina_id===minas[0],'Ingeniero creado con una sola mina ('+(ing&&ing.mina_id)+')');
 await pa.click('#mbox [data-close]').catch(()=>{});await pa.waitForTimeout(300);
 const filaTxt=await pa.$$eval('.per',x=>x.map(e=>e.innerText.replace(/\s+/g,' ')).filter(t=>/Prueba/.test(t)));info('Filas: '+filaTxt.join(' || '));
+{const dis=await pa.$$eval('.per',x=>x.filter(e=>/Dueño Prueba|Ingeniero Prueba/.test(e.innerText)).map(e=>e.querySelector('select[data-urol]').disabled));ok(dis.length===2&&dis.every(Boolean),'En la lista el rol del proveedor no se puede cambiar')}
 ok(filaTxt.some(t=>/Dueño Prueba.*todas sus minas/.test(t))&&filaTxt.some(t=>/Ingeniero Prueba/.test(t)),'La lista muestra proveedor y mina de cada minero');
 const envBtns=await pa.$$eval('[data-uenv]',x=>x.length);ok(envBtns>0,'Cada usuario activo tiene "Enviar acceso" ('+envBtns+')');
 await pa.click(`[data-uenv="U2"]`).catch(()=>{});await pa.waitForTimeout(300);const mb=await pa.$eval('#txAcceso',x=>x.value);ok(/la báscula/.test(mb),'"Enviar acceso" a Báscula dice qué verá: '+mb.split('\n').find(l=>/Verás/.test(l)));

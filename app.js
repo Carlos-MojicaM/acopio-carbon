@@ -953,15 +953,18 @@ function vCuenta(){
 /* ============ Usuarios (acopio y empresa) ============ */
 // Cliente aparte para registrar usuarios sin cerrar la sesión de quien los crea.
 const sbAlta=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'acopio-alta'}});
-async function crearUsuario({acopioId=null,empresaId=null,nombre,email,clave,rol,proveedorId=null,minaId=null}){
+const celular=v=>{let d=String(v||'').replace(/\D/g,'');if(d.length===10&&d[0]==='3')d='57'+d;return d.length>=11?'+'+d:null};
+async function crearUsuario({acopioId=null,empresaId=null,nombre,email,clave,rol,proveedorId=null,minaId=null,telefono=null}){
   if(rol==='minero'&&!proveedorId)throw new Error('Elige el proveedor');
+  if(rol==='minero'&&!telefono)throw new Error('Escribe el celular del proveedor (10 dígitos)');
   if(clave.length<8)throw new Error('La contraseña debe tener al menos 8 caracteres');
   const{data,error}=await sbAlta.auth.signUp({email,password:clave});
   if(error)throw new Error(error.message.includes('registered')?'Ese correo ya está registrado':error.message);
   if(!data.user||(data.user.identities&&data.user.identities.length===0))throw new Error('Ese correo ya está registrado');
   await sbAlta.auth.signOut().catch(()=>{});
-  const fila={id:data.user.id,acopio_id:acopioId,empresa_id:empresaId,nombre,email,rol};if(rol==='minero'){fila.proveedor_id=proveedorId;fila.mina_id=minaId||null}
-  const{error:e2}=await sb.from('perfiles').insert(fila);
+  const fila={id:data.user.id,acopio_id:acopioId,empresa_id:empresaId,nombre,email,rol};if(rol==='minero'){fila.proveedor_id=proveedorId;fila.mina_id=minaId||null;fila.telefono=telefono}
+  let{error:e2}=await sb.from('perfiles').insert(fila);
+  if(e2&&/telefono/.test(e2.message||'')){delete fila.telefono;({error:e2}=await sb.from('perfiles').insert(fila))}
   if(e2)throw new Error(e2.message);
   return{id:data.user.id,nombre,email,rol,proveedor_id:fila.proveedor_id||null,mina_id:fila.mina_id||null,acopio_id:acopioId,empresa_id:empresaId};
 }
@@ -978,18 +981,23 @@ async function vUsuarios(){
   if(vistaActual()!=='usuarios')return;
   const edita=puedeUsuarios(),emp=AC.empresas||{};
   const fila=u=>{const opts=u.rol==='minero'?{minero:ROL_MINERO}:u.empresa_id?ROLES_EMP:ROLES,ok=edita&&u.id!==YO.id&&(!u.empresa_id||puedeEmpresaUsuarios())&&(u.rol!=='minero'||puedeEmpresaUsuarios()),ini=String(u.nombre||'?').split(/\s+/).slice(0,2).map(w=>w[0]||'').join('').toUpperCase();
-    return`<div class="per ${u.activo?'':'off'}"><span class="av">${esc(ini)}</span><span class="d"><b>${esc(u.nombre)}${u.id===YO.id?' <span class="chip c-n">tú</span>':''}</b><span class="mut">${esc(u.email||'')}${u.rol==='minero'?', '+esc((DB.proveedores.find(p=>p.id===u.proveedor_id)||{}).nombre||'proveedor')+(u.mina_id?', '+esc((DB.minas.find(m=>m.id===u.mina_id)||{}).nombre||'mina'):', todas sus minas'):''}</span></span>
+    return`<div class="per ${u.activo?'':'off'}"><span class="av">${esc(ini)}</span><span class="d"><b>${esc(u.nombre)}${u.id===YO.id?' <span class="chip c-n">tú</span>':''}</b><span class="mut">${esc(u.email||'')}${u.rol==='minero'?', '+esc((DB.proveedores.find(p=>p.id===u.proveedor_id)||{}).nombre||'proveedor')+(u.mina_id?', '+esc((DB.minas.find(m=>m.id===u.mina_id)||{}).nombre||'mina'):', todas sus minas')+(u.telefono?', '+esc(u.telefono):''):''}</span></span>
     <span class="st3">${u.activo?'<span class="chip c-ok">Activo</span>':'<span class="chip c-bad">Inactivo</span>'}</span>
     <span class="ctl"><select data-urol="${u.id}" aria-label="Rol de ${esc(u.nombre)}" ${ok&&u.rol!=='minero'?'':'disabled'}>${Object.entries(opts).map(([k,l])=>`<option value="${k}" ${k===u.rol?'selected':''}>${l}</option>`).join('')}</select>${ok?`<button data-uact="${u.id}">${u.activo?'Desactivar':'Activar'}</button>`:''}${edita&&u.activo&&u.id!==YO.id?`<button data-uenv="${u.id}" title="Enviar el enlace y el correo por WhatsApp">Enviar acceso</button>`:''}</span></div>`};
-  const opcRol=Object.entries(ROLES).map(([k,l])=>`<option value="${k}" ${k==='bascula'?'selected':''}>${l} (${esc(AC.nombre)})</option>`).join('')+(puedeEmpresaUsuarios()?`<option value="minero">${ROL_MINERO}</option>`:'')+(puedeEmpresaUsuarios()?Object.entries(ROLES_EMP).map(([k,l])=>`<option value="${k}">${l} (todos los acopios)</option>`).join(''):'');
+  const opcRol='<option value="" selected disabled>Elige el rol…</option>'+Object.entries(ROLES).map(([k,l])=>`<option value="${k}">${l} (${esc(AC.nombre)})</option>`).join('')+(puedeEmpresaUsuarios()?Object.entries(ROLES_EMP).map(([k,l])=>`<option value="${k}">${l} (todos los acopios)</option>`).join(''):'');
   const tabla=(t,lista)=>`<div class="card anim"><h3>${t} <span class="mut">(${lista.filter(u=>u.activo).length} activos)</span></h3><div class="pers">${lista.map(fila).join('')||'<p class="vacio">Sin usuarios.</p>'}</div></div>`;
   $('#view').innerHTML=`<div class="cab"><div><h1>Usuarios</h1><div class="mut">Cada persona entra con su correo y solo ve las pantallas de su rol.</div></div></div>
   ${(YO.rol==='superadmin'||esEmpresa())?tabla('Empresa '+esc(emp.nombre||'')+' (ven todos sus acopios)',USUARIOS.filter(u=>u.empresa_id)):''}
   ${tabla('Acopio '+esc(AC.nombre),USUARIOS.filter(u=>u.acopio_id))}
-  ${edita?`<div class="card anim"><h3>Agregar usuario</h3><form id="fU" class="f2"><input name="nombre" placeholder="Nombre completo" required><input name="email" type="email" placeholder="Correo" required autocomplete="off">
-  <input name="clave" type="text" placeholder="Contraseña inicial (mín. 8)" minlength="8" required autocomplete="off"><select name="rol" aria-label="Rol" id="uRol">${opcRol}</select>
-  <span id="uMin" style="display:none"><select name="proveedor" id="uProv" aria-label="Proveedor"><option value="">Proveedor…</option>${DB.proveedores.map(p=>`<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select><select name="mina" id="uMina" aria-label="Mina (opcional)"><option value="">Todas sus minas</option></select></span><button class="dark">Crear usuario</button></form>
-  <p class="demo">${puedeEmpresaUsuarios()?'':'Los usuarios de proveedor los crea el administrador de la empresa. '}El proveedor (dueño, ingeniero o contador de la mina) solo ve sus viajes: báscula, calidad, precio y valor, y sus liquidaciones, en todos los acopios de la empresa donde tenga el mismo NIT; si eliges una mina, solo ve esa mina. Entrega la contraseña inicial a la persona; ella puede cambiarla en "Cuenta". Un usuario desactivado no puede entrar. Si alguien olvida su contraseña, desactívalo y crea uno nuevo, o pide al soporte que la restablezca.</p></div>`:''}`;
+  ${edita?`<div class="card anim"><h3>Agregar personal de la empresa</h3><form id="fU" class="f2"><input name="nombre" placeholder="Nombre completo" required><input name="email" type="email" placeholder="Correo" required autocomplete="off">
+  <input name="clave" type="text" placeholder="Contraseña inicial (mín. 8)" minlength="8" required autocomplete="off"><select name="rol" aria-label="Rol" id="uRol" required>${opcRol}</select><button class="dark">Crear usuario</button></form>
+  <p class="demo">Para las personas que trabajan en el acopio o en la empresa compradora. Entrega la contraseña inicial a la persona; ella puede cambiarla en "Cuenta". Un usuario desactivado no puede entrar.</p></div>`:''}
+  ${edita&&puedeEmpresaUsuarios()?`<div class="card anim prov-alta"><h3><span class="logo-box prov" aria-hidden="true" style="width:32px;height:32px;font-size:13px;display:inline-grid;vertical-align:middle;margin-right:8px">P</span>Dar acceso a un proveedor</h3>
+  <p class="mut" style="margin:0 0 12px">El proveedor es otra empresa: la que le vende el carbón. Este acceso queda con el rol Proveedor y no se puede cambiar a otro rol.</p>
+  <form id="fUP" class="f2"><select name="proveedor" id="uProv" aria-label="Proveedor" required><option value="">Proveedor…</option>${DB.proveedores.map(p=>`<option value="${p.id}">${esc(p.nombre)}${p.nit?' (NIT '+esc(p.nit)+')':''}</option>`).join('')}</select><select name="mina" id="uMina" aria-label="Mina (opcional)"><option value="">Todas sus minas</option></select>
+  <input name="nombre" placeholder="Nombre de la persona (dueño, ingeniero o contador)" required><input name="telefono" type="tel" inputmode="tel" placeholder="Celular con WhatsApp, ej. 300 123 4567" required minlength="10" autocomplete="off">
+  <input name="email" type="email" placeholder="Correo" required autocomplete="off"><input name="clave" type="text" placeholder="Contraseña inicial (mín. 8)" minlength="8" required autocomplete="off"><button class="pri">Dar acceso al proveedor</button></form>
+  <p class="demo">Solo verá sus viajes: báscula, calidad, precio y valor, y sus liquidaciones, en todos los acopios de la empresa donde tenga el mismo NIT; si eliges una mina, solo esa mina. El celular queda guardado para el ingreso con código por WhatsApp o SMS.</p></div>`:''}`;
 }
 
 /* ============ Enviar acceso por WhatsApp (todos los roles) ============ */
@@ -1230,7 +1238,6 @@ document.addEventListener('change',async e=>{
     else if(d.pcap){const v=Number(t.value);if(!(v>0)){toast('La capacidad debe ser mayor que cero');return}await q(sb.from('pilas').update({capacidad_t:v}).eq('id',d.pcap));await cargarMaestros();toast('Capacidad guardada')}
     else if(d.tv){await q(sb.from('minas').update({titulo_vence:t.value}).eq('id',d.tv));M(d.tv).tituloVence=t.value;toast('Fecha actualizada');vMaestros()}
     else if(d.tp){await q(sb.from('especificaciones').update({[d.k]:Number(t.value)}).eq('acopio_id',ACID()).eq('tipo_id',d.tp));await cargarMaestros();toast('Guardado')}
-    else if(t.id==='uRol'){const m=$('#uMin');if(m){m.style.display=t.value==='minero'?'contents':'none';$('#uProv').required=t.value==='minero'}}
     else if(t.id==='uProv'){$('#uMina').innerHTML='<option value="">Todas sus minas</option>'+DB.minas.filter(m=>m.prov===t.value).map(m=>`<option value="${m.id}">${esc(m.nombre)}</option>`).join('')}
     else if(d.urol){const u=USUARIOS.find(x=>x.id===d.urol);await q(sb.from('perfiles').update({rol:t.value}).eq('id',u.id));u.rol=t.value;toast(u.nombre+': '+nombreRol(t.value))}
     else if(t.id==='inMeta'){const v=Math.max(1,Number(t.value)||1);await q(sb.from('configuracion').upsert({acopio_id:ACID(),clave:'meta_diaria_t',valor:v}));DB.meta=v;toast('Meta guardada')}
@@ -1245,7 +1252,8 @@ document.addEventListener('submit',async e=>{
   try{
     if(f.id==='fLogin'){try{Object.keys(sessionStorage).filter(k=>k.startsWith('datos_')).forEach(k=>sessionStorage.removeItem(k))}catch(e){}const{error}=await sb.auth.signInWithPassword({email:String(x.get('email')).trim(),password:String(x.get('pass'))});if(error){toast(error.message==='Invalid login credentials'?'Correo o contraseña incorrectos':error.message);return}ocupado=false;await iniciarSesion();return}
     if(f.id==='fPass'){if(x.get('p1')!==x.get('p2')){toast('Las contraseñas no coinciden');return}const{error}=await sb.auth.updateUser({password:String(x.get('p1'))});if(error){toast('Error: '+error.message);return}cerrar();toast('Contraseña actualizada');return}
-    if(f.id==='fU'){const rol=String(x.get('rol')),emp=rol in ROLES_EMP;try{const nu=await crearUsuario({acopioId:emp?null:ACID(),empresaId:emp?AC.empresa_id:null,nombre:String(x.get('nombre')).trim(),email:String(x.get('email')).trim().toLowerCase(),clave:String(x.get('clave')),rol,proveedorId:String(x.get('proveedor')||'')||null,minaId:String(x.get('mina')||'')||null});toast('Usuario creado');ocupado=false;await vUsuarios();enviarAcceso(nu,true)}catch(err){toast(err.message)}return}
+    if(f.id==='fUP'){try{const nu=await crearUsuario({acopioId:ACID(),nombre:String(x.get('nombre')).trim(),email:String(x.get('email')).trim().toLowerCase(),clave:String(x.get('clave')),rol:'minero',proveedorId:String(x.get('proveedor')||'')||null,minaId:String(x.get('mina')||'')||null,telefono:celular(x.get('telefono'))});toast('Acceso de proveedor creado');ocupado=false;await vUsuarios();enviarAcceso(nu,true)}catch(err){toast(err.message)}return}
+    if(f.id==='fU'){if(!x.get('rol')){toast('Elige el rol');return}const rol=String(x.get('rol')),emp=rol in ROLES_EMP;try{const nu=await crearUsuario({acopioId:emp?null:ACID(),empresaId:emp?AC.empresa_id:null,nombre:String(x.get('nombre')).trim(),email:String(x.get('email')).trim().toLowerCase(),clave:String(x.get('clave')),rol,proveedorId:String(x.get('proveedor')||'')||null,minaId:String(x.get('mina')||'')||null});toast('Usuario creado');ocupado=false;await vUsuarios();enviarAcceso(nu,true)}catch(err){toast(err.message)}return}
     if(f.id==='fA'){try{await crearAcopio(x)}catch(err){}ocupado=false;await vAcopios();return}
     if(f.id==='fReglas'){const v={};for(const[k,val]of x.entries())v[k]=Number(val);await q(sb.from('configuracion').upsert({acopio_id:ACID(),clave:'reglas_calidad',valor:v}));DB.reglas=v;toast('Reglas guardadas');return}
     if(f.id==='fSal'){if(await guardarSalida(x))render();return}

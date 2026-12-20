@@ -652,8 +652,27 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:none}
 }
 @keyframes pantalla{from{opacity:0;transform:translateY(8px)}}
 @keyframes aparece{from{opacity:0;transform:translateY(18px) scale(.985);filter:blur(4px)}}
-</style>
 
+/* Ficha del viaje y demás fichas (pesaje, laboratorio, pago): filas tipo recibo dentro de una tarjeta.
+   En el celular el QR va arriba y los datos debajo, a todo el ancho; nada se sale de la pantalla. */
+#mbox .ticket{border:1px solid var(--edge);border-radius:20px;background:linear-gradient(180deg,var(--sfa),var(--sfb));box-shadow:inset 0 1px 0 var(--hl),var(--sh1);padding:16px;gap:16px;align-items:flex-start}
+#mbox .ticket .qr{flex:none;padding:8px;background:var(--white);border-radius:14px;box-shadow:0 0 0 1px var(--edge)}
+#mbox .ticket .qr svg{display:block;width:132px;height:132px;border-radius:0}
+#mbox .ticket>.kv{flex:1 1 240px}
+#mbox dl.kv{grid-template-columns:minmax(0,1fr) auto;gap:0;margin:0;padding:2px 14px;border:1px solid var(--edge);border-radius:16px;background:linear-gradient(180deg,var(--sfa),var(--sfb));box-shadow:inset 0 1px 0 var(--hl)}
+#mbox .ticket>dl.kv{padding:0;border:0;background:none;box-shadow:none}
+#mbox dl.kv>dt,#mbox dl.kv>dd{padding:10px 0;border-top:1px solid var(--line)}
+#mbox dl.kv>dt:first-of-type,#mbox dl.kv>dd:first-of-type{border-top:0}
+#mbox dl.kv>dt{font-size:14px;padding-right:12px}
+#mbox dl.kv>dd{text-align:right;font-weight:650;overflow-wrap:anywhere;max-width:62vw}
+#mbox h3.sec{margin:20px 2px 8px;font-size:16px;color:var(--mut);font-weight:700;letter-spacing:0}
+@media(max-width:600px){
+ #mbox .ticket{flex-direction:column;align-items:stretch}
+ #mbox .ticket .qr{align-self:center}
+ #mbox .ticket>.kv{flex:none;width:100%}
+ #mbox dl.kv>dd{max-width:none}
+}
+</style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
 <script src="app.js"></script>

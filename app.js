@@ -748,7 +748,7 @@ function vPatio(){
 
 /* ============ Marca de la empresa: logo y tema ============ */
 let marcaTmp=null;
-const TEMAS=[['grafito','Grafito','#111827','#1f2937','#0b1120'],['clara','Clara','#eceef0','#fff','#15171a'],['gris','Gris','#d3d7dc','#eceef1','#363c44'],['oscura','Oscura','#0e1012','#181b1f','#000']];
+const TEMAS=[['grafito','Grafito','#111827','#ffffff','#0b1120'],['clara','Clara','#eceef0','#fff','#15171a'],['gris','Gris','#d3d7dc','#eceef1','#363c44'],['oscura','Oscura','#0e1012','#181b1f','#000']];
 function vMarca(){
   const e=AC.empresas||{};marcaTmp={logo:e.logo||null,tema:e.tema||'grafito'};
   return`<details class="card" open><summary>Marca de ${esc(e.nombre||'la empresa')}</summary>
@@ -927,7 +927,7 @@ function pintarCabecera(){
   }else sub.textContent=AC?AC.nombre+', '+AC.codigo:'Recepción de carbón metalúrgico';
 }
 /* ============ Acceso (v3.1): identidad a la izquierda, formulario a la derecha, soporte, estado y recuperación ============ */
-const VERSION='v3.4';
+const VERSION='v3.5';
 // Canal de soporte de la plataforma: se muestra solo si está lleno (WhatsApp con indicativo, sin espacios: '573001234567')
 const SOPORTE={whatsapp:'573506360029',correo:''};
 // Ventas: WhatsApp comercial para "Solicitar una demostración" (con indicativo, sin espacios). Vacío = no se muestra el botón.

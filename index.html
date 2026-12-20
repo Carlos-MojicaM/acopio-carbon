@@ -242,9 +242,9 @@ button.al:hover{background:var(--sf2)}
 .pl .tk s.tbv{background:var(--tbv)}.pl .tk s.tmv{background:var(--tmv)}.pl .tk s.tav{background:var(--tav)}.pl .tk s.tte{background:var(--tte)}
 .leg i.tbv,.sw.tbv{box-shadow:0 0 0 1px var(--line2)}
 /* Tipo de carbón que casi no se distingue del fondo (BV negro en Oscura, TE gris claro en Clara y Gris): borde de contraste en muestras, barras y donas */
-:root:is([data-theme=oscura],[data-theme=grafito]) .tbv:not(circle),:root:not([data-theme=oscura]):not([data-theme=grafito]) .tte:not(circle){box-shadow:inset 0 0 0 1.5px var(--mut)}
-:root:is([data-theme=oscura],[data-theme=grafito]) .leg i.tbv,:root:is([data-theme=oscura],[data-theme=grafito]) .sw.tbv{box-shadow:0 0 0 1.5px var(--mut)}
-:root:is([data-theme=oscura],[data-theme=grafito]) circle.tbv,:root:not([data-theme=oscura]):not([data-theme=grafito]) circle.tte{filter:drop-shadow(0 0 .8px var(--mut)) drop-shadow(0 0 .8px var(--mut))}
+:root[data-theme=oscura] .tbv:not(circle),:root:not([data-theme=oscura]) .tte:not(circle){box-shadow:inset 0 0 0 1.5px var(--mut)}
+:root[data-theme=oscura] .leg i.tbv,:root[data-theme=oscura] .sw.tbv{box-shadow:0 0 0 1.5px var(--mut)}
+:root[data-theme=oscura] circle.tbv,:root:not([data-theme=oscura]) circle.tte{filter:drop-shadow(0 0 .8px var(--mut)) drop-shadow(0 0 .8px var(--mut))}
 .sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px;vertical-align:baseline}
 .k1{background:var(--c1)}.k2{background:var(--c2)}.k3{background:var(--c3)}.k4{background:var(--c4)}.k5{background:var(--c5)}
 
@@ -749,18 +749,23 @@ body.en-login main.wrap{max-width:none;padding:0}
 .soporte a svg{width:18px;height:18px}
 
 /* v3.2 · Plantilla Grafito (por defecto), menú lateral en PC, tarjetas de dinero a color y Gerente por módulos (20-12-2026) */
-:root[data-theme=grafito]{color-scheme:dark;
-  --bg:#111827;--sf:#1f2937;--sf2:#273449;--ink:#f3f4f6;--mut:#9ca3af;--line:#ffffff14;--line2:#ffffff26;
+:root[data-theme=grafito]{color-scheme:light;
+  /* Fondo grafito (página, menú y bloque principal) con tarjetas blancas y gris claro: el texto de las tarjetas es oscuro */
+  --bg:#111827;--bg0:#111827;--glowA:#e8572a26;--glowB:#2563eb1f;--grain:.06;
+  --sf:#ffffff;--sf2:#eef0f3;--sfa:#ffffff;--sfb:#f3f4f6;--edge:#ffffff00;--edge2:#e5e7eb;--hl:#ffffff;
+  --line:#e5e7eb;--line2:#d1d5db;--ink:#111827;--mut:#4b5563;
   --top:#0b1120;--topink:#f3f4f6;--topmut:#9ca3af;--topline:#ffffff1a;--topsel:#ffffff12;
-  --hero:#0b1120;--heroink:#ffffff;--heromut:#9ca3af;--herotrack:#ffffff1f;
-  --emberink:#ff8a5c;--emberbg:#e8572a26;--strong:#f3f4f6;--strongink:#111827;--onbad:#111827;
-  --ok:#4ade80;--okbg:#4ade801f;--warn:#fbbf24;--warnbg:#fbbf241f;--warnbar:#f59e0b;--bad:#f87171;--badbg:#f871711f;
-  --shadow:#00000080;--tbv:#050505;--tmv:#94a3b8;--tav:#f28c28;--tte:#cbd5e1;--c2:#e5e7eb;--c3:#9ca3af;--c4:#374151;--c5:#7a3a22;
-  --bg0:#0d1420;--glowA:#e8572a1f;--glowB:#2563eb1c;--grain:.06;--sfa:#1f2937;--sfb:#1a2332;--edge:#ffffff14;--edge2:#ffffff29;--hl:#ffffff0f;
-  --sh1:0 1px 0 #00000066,0 10px 28px -14px #000000cc;--sh2:0 2px 0 #00000066,0 22px 44px -18px #000000e6;
-  --topglass:#0b1120e6;--navglass:#111827eb;--navsh:0 14px 36px -8px #000000b3;--herog1:#243042;--herog2:#0b1120;--herogrid:#ffffff0b;
-  --btnhi:#ffffff1a;--bhl:#ffffff12;--ring:#e8572a40;
-  --money:#4ade80;--moneybg:#16a34a26;--val:#fbbf24;--valbg:#d9770626;--info:#93c5fd;--infobg:#2563eb2e}
+  --hero:#0b1120;--heroink:#ffffff;--heromut:#9ca3af;--herotrack:#ffffff1f;--herog1:#243042;--herog2:#0b1120;--herogrid:#ffffff0b;
+  --topglass:#0b1120e6;--navglass:#111827eb;--navsh:0 14px 36px -8px #000000b3;
+  --sh1:0 1px 2px #00000040,0 12px 28px -14px #000000b3;--sh2:0 2px 4px #00000040,0 22px 44px -16px #000000cc;
+  --shadow:#0b11204d;--pageink:#f3f4f6;--pagemut:#9ca3af}
+/* Lo que va directo sobre el fondo grafito (títulos de pantalla y de módulo) es claro */
+:root[data-theme=grafito] .cab h1,:root[data-theme=grafito] .mod,:root[data-theme=grafito] #view>h2{color:var(--pageink)}
+:root[data-theme=grafito] .cab .mut,:root[data-theme=grafito] .mod span,:root[data-theme=grafito] #view>.demo,:root[data-theme=grafito] #view>p.mut{color:var(--pagemut)}
+:root[data-theme=grafito] #view>.vacio{color:var(--pagemut)}
+:root[data-theme=grafito] #mbox.full{background:#e9ebef}
+:root[data-theme=grafito] .sim{background:var(--sf2);border-color:var(--line2);color:var(--ink)}
+:root[data-theme=grafito] .card,:root[data-theme=grafito] .p,:root[data-theme=grafito] .k,:root[data-theme=grafito] .kpi:not(.hero),:root[data-theme=grafito] .pila,:root[data-theme=grafito] .hn,:root[data-theme=grafito] .fx,:root[data-theme=grafito] .per,:root[data-theme=grafito] .lista,:root[data-theme=grafito] .tv,:root[data-theme=grafito] .grow{color:var(--ink)}
 
 /* Tarjetas con tono: verde dinero, ámbar valor, azul proceso, rojo excepción */
 .k.tone-money,.k.tone-val,.k.tone-info,.k.tone-bad{border-color:color-mix(in srgb,var(--tc) 35%,transparent);background:linear-gradient(180deg,color-mix(in srgb,var(--tc) 16%,var(--sfa)),color-mix(in srgb,var(--tc) 9%,var(--sfb)));box-shadow:inset 0 1px 0 var(--hl),inset 3px 0 0 var(--tc),var(--sh1)}

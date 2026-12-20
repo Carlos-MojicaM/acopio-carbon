@@ -832,6 +832,32 @@ a.k{text-decoration:none;color:inherit}
  .orb-nucleo{width:96px;height:96px;margin:-48px 0 0 -48px}.orb-nucleo svg{width:30px;height:30px}.orb-nucleo b{font-size:12px}.orb-sello{width:74px;height:74px;right:4px;top:-6px}}
 @media(min-width:1280px){.orbita{height:400px}.orb-t{--r:240px}}
 @media (prefers-reduced-motion:reduce){.orb-anillo,.orb-cara,.orb-sello,.orb-brasa{animation:none!important}.orb-cara{transform:rotateY(calc(-1 * var(--a)))}}
+
+/* v3.4 · Acceso "vendedor": foto del patio de carbón detrás (grafito encima), promesa, órbita y beneficios */
+.acc-id{background:var(--carbon)}
+.acc-foto{position:absolute;inset:0;z-index:-2;overflow:hidden}
+.acc-foto::before{content:"";position:absolute;inset:-4%;background:url(img/fondo-acopio.jpg) center 60%/cover no-repeat;background-image:image-set(url(img/fondo-acopio.webp) type("image/webp"),url(img/fondo-acopio.jpg) type("image/jpeg"));filter:saturate(.7) contrast(1.08) brightness(.95);animation:kenBurns 40s ease-in-out infinite alternate}
+.acc-foto::after{content:"";position:absolute;inset:0;background:radial-gradient(80% 60% at 100% 0%,#e8572a40,transparent 60%),linear-gradient(180deg,#0b1120e0 0%,#11182799 30%,#11182766 55%,#111827b3 78%,#0b1120f0 100%)}
+@keyframes kenBurns{from{transform:scale(1)}to{transform:scale(1.1) translate(-1.5%,-1%)}}
+@media(max-width:899px){.acc-foto::before{background-image:image-set(url(img/fondo-acopio-cel.webp) type("image/webp"),url(img/fondo-acopio.jpg) type("image/jpeg"))}}
+@media (prefers-reduced-motion:reduce){.acc-foto::before{animation:none}}
+.acc-id .lead{color:#d1d5db;font-size:17px;max-width:46ch;margin:0}
+.acc-id h1{text-shadow:0 2px 24px #00000080}
+.ben{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.ben li{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:start}
+.ben-i{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:#e8572a26;box-shadow:inset 0 0 0 1px #e8572a59;color:var(--ember)}
+.ben-i svg{width:22px;height:22px}
+.ben b{display:block;font-size:15px;margin-bottom:2px}
+.acc-id .ben{color:#d1d5db;font-size:14px;line-height:1.4}.acc-id .ben b{color:#fff}
+@media(min-width:900px){.acc-id .ben{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:auto}.acc-id .ben li{grid-template-columns:1fr;gap:8px;padding:14px;border-radius:16px;background:#ffffff0d;border:1px solid #ffffff1a;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}}
+.acc-form .ben{margin-top:8px;padding-top:18px;border-top:1px solid var(--line);font-size:14px;color:var(--mut);line-height:1.4}.acc-form .ben b{color:var(--ink)}
+.demo-cta{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:52px;padding:0 22px;border-radius:14px;font-weight:700;text-decoration:none;color:#111827;background:linear-gradient(180deg,#ffffff,#e5e7eb);box-shadow:0 10px 30px -10px #000000b3;align-self:flex-start}
+.demo-cta svg{width:20px;height:20px;color:var(--moneybtn)}
+.acc-form .demo-cta{width:100%;max-width:400px;margin-top:14px;background:var(--sf2);color:var(--ink)}
+.ben.cel,.demo-cta.cel{display:none}
+@media(max-width:899px){.ben.desk,.demo-cta.desk,.acc-id .lead{display:none}.ben.cel{display:grid}.demo-cta.cel{display:inline-flex}.acc-form .pie{order:0}}
+@media(min-width:900px) and (max-height:940px){.acc-id .orbita{height:300px}.acc-id .orb-t{--r:200px}.acc-id h1{font-size:40px}}
+.acc-form .ben,.acc-form .demo-cta{max-width:400px;width:100%}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>

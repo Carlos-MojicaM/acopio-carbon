@@ -927,9 +927,15 @@ function pintarCabecera(){
   }else sub.textContent=AC?AC.nombre+', '+AC.codigo:'Recepción de carbón metalúrgico';
 }
 /* ============ Acceso (v3.1): identidad a la izquierda, formulario a la derecha, soporte, estado y recuperación ============ */
-const VERSION='v3.3';
+const VERSION='v3.4';
 // Canal de soporte de la plataforma: se muestra solo si está lleno (WhatsApp con indicativo, sin espacios: '573001234567')
 const SOPORTE={whatsapp:'',correo:''};
+// Ventas: WhatsApp comercial para "Solicitar una demostración" (con indicativo, sin espacios). Vacío = no se muestra el botón.
+const DEMO={whatsapp:''};
+const BENEFICIOS=[['bascula','Cada viaje trazado','De la báscula al pago: peso, análisis, pila y liquidación en un solo registro.'],
+  ['laboratorio','Precio justo por calidad','El castigo y el precio salen de las reglas vigentes el día del análisis, sin discusiones.'],
+  ['mina','Proveedores informados','Cada proveedor ve sus viajes, su calidad y lo que se le va a pagar.']];
+const beneficiosHtml=c=>`<ul class="ben ${c}">${BENEFICIOS.map(([k,t,d])=>`<li><span class="ben-i">${svg(k)}</span><span><b>${t}</b>${d}</span></li>`).join('')}</ul>`;
 const ICO_WA='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/></svg>',
   ICO_MAIL='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18v12H3zM3 7l9 6 9-6"/></svg>';
 const soporteHtml=(motivo)=>{const m=encodeURIComponent(motivo||'Hola, necesito ayuda con la App de acopio de carbón.');
@@ -951,10 +957,13 @@ function vLogin(){
   const nom=$('#empNombre').textContent,logo=$('#logoBox').innerHTML,sop=soporteHtml();
   $('#view').innerHTML=`<div class="acceso">
    <section class="acc-id" aria-label="Acopio de carbón">
-    <div class="marca"><span class="logo-box" aria-hidden="true">${logo}</span><div><div class="emp">${esc(nom)}</div><div class="sub2">Recepción de carbón metalúrgico</div></div></div>
-    <h1>Controla la recepción, calidad y liquidación del carbón en un solo lugar.</h1>
-    <p class="desk">Cada viaje queda trazado desde la báscula hasta el pago: peso, análisis de laboratorio, pila, liquidación y proveedor.</p>
+    <div class="acc-foto" aria-hidden="true"></div>
+    <div class="marca"><span class="logo-box" aria-hidden="true">${logo}</span><div><div class="emp">${esc(nom)}</div><div class="sub2">Plataforma para centros de acopio de carbón</div></div></div>
+    <h1>Compra carbón con trazabilidad, calidad y pago justo.</h1>
+    <p class="lead desk">Báscula, laboratorio, patio y pagos conectados en una sola App, y un portal para que cada proveedor vea lo que entregó.</p>
     ${orbitaHtml()}
+    ${beneficiosHtml('desk')}
+    ${DEMO.whatsapp?`<a class="demo-cta desk" href="https://wa.me/${DEMO.whatsapp}?text=${encodeURIComponent('Hola, quiero una demostración de la App de acopio de carbón para mi empresa.')}" target="_blank" rel="noopener">${ICO_WA}Solicitar una demostración</a>`:''}
    </section>
    <section class="acc-form">
     <form id="fLogin" method="post" action="#" novalidate autocomplete="on">
@@ -968,6 +977,8 @@ function vLogin(){
     <div class="pie"><span class="estado-sis" id="estSis" aria-live="polite"><i></i><span>Revisando el servidor…</span></span>
      ${sop?`<div class="soporte">${sop}</div>`:'<span>¿Problemas para entrar? Escríbele al administrador de tu empresa.</span>'}
      <span>Acopio de Carbón ${VERSION}</span></div>
+    ${beneficiosHtml('cel')}
+    ${DEMO.whatsapp?`<a class="demo-cta cel" href="https://wa.me/${DEMO.whatsapp}?text=${encodeURIComponent('Hola, quiero una demostración de la App de acopio de carbón para mi empresa.')}" target="_blank" rel="noopener">${ICO_WA}Solicitar una demostración</a>`:''}
    </section></div>`;
   estadoSistema();
 }

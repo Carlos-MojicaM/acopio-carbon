@@ -294,73 +294,113 @@ function fichaViaje(id){
   <dt>Humedad</dt><dd>${f1(v.lab.hum)} %</dd><dt>Cenizas</dt><dd>${f1(v.lab.cen)} %</dd><dt>Volátiles</dt><dd>${f1(v.lab.mv)} %</dd><dt>Azufre</dt><dd>${f1(v.lab.az)} %</dd><dt>Poder calorífico</dt><dd>${v.lab.pc?Number(v.lab.pc).toLocaleString('es-CO')+' kcal/kg':'–'}</dd><dt>FSI</dt><dd>${f1(v.lab.fsi)}</dd><dt>Resultado</dt><dd>${semChip(v.lab)}</dd></dl>`:'<p class="mut">Pendiente de análisis.</p>'}
   <h3 class="sec">Patio y pago</h3><dl class="kv"><dt>Pila</dt><dd>${v.pila?esc(PI(v.pila).nombre):'Sin asignar'}</dd><dt>Valor bruto</dt><dd>${fCOP(val.bruto)}</dd><dt>Descuento calidad</dt><dd>${fCOP(val.desc)}</dd><dt>A pagar</dt><dd>${fCOP(val.neto)}</dd><dt>Precio aplicado</dt><dd>${v.lab&&v.lab.precio!=null?fCOP(v.lab.precio)+' / t':'—'}</dd><dt>Liquidación</dt><dd>${v.liq?esc((LIQS.find(l=>l.id===v.liq)||{}).numero||'Liquidado')+' (bloqueado)':'Pendiente'}</dd></dl>`);
 }
-/* ============ Resumen para WhatsApp (v3.6): imagen con barras y donas + texto ============ */
+/* ============ Resumen para WhatsApp (v3.7): el gerente elige periodo y secciones; imagen con barras y donas + texto ============ */
 const WA_COL=['#e8572a','#2563eb','#16a34a','#d97706','#7c3aed','#0891b2','#64748b'];
-function datosResumen(){
-  const t=hoy(),vs=DB.viajes.filter(v=>v.fecha===t),done=vs.filter(v=>v.ps!=null),tons=done.reduce((s,v)=>s+neto(v),0)/1000;
-  const pt={},pp={};
-  done.forEach(v=>{const k=T(v.lab?v.lab.tipoReal:v.tipoDecl).nombre;pt[k]=(pt[k]||0)+neto(v)/1000;const n=P(v.prov).nombre;pp[n]=(pp[n]||0)+neto(v)/1000});
-  const rech=vs.filter(v=>v.lab&&v.lab.sem==='R').length,proc=vs.filter(v=>estado(v)[1]==='c-info').length;
-  return{t,vs,done,tons,meta:DB.meta||0,pct:DB.meta?Math.round(tons/DB.meta*100):0,
-    tipos:Object.entries(pt).sort((a,b)=>b[1]-a[1]),provs:Object.entries(pp).sort((a,b)=>b[1]-a[1]),
-    rech,proc,al:alertas(vs).filter(a=>a[0]==='bad').length,
+const WA_SEC=[['cifras','Cifras principales'],['meta','Meta'],['tipos','Tipo de carbón'],['calidad','Calidad'],['proveedores','Proveedores'],['pendientes','Recepciones pendientes'],['pagos','Liquidaciones y pagos'],['alertas','Alertas']];
+const waVeDinero=()=>['admin','gerente','contabilidad'].includes(rolAc())||(YO&&(YO.rol==='superadmin'||esEmpresa()));
+let WA={r:null,sec:null};
+function waPrefs(){if(WA.sec)return;let s=null;try{s=JSON.parse(localStorage.getItem('wa_secciones')||'null')}catch(e){}WA.sec=Array.isArray(s)?s:WA_SEC.map(x=>x[0])}
+function datosResumen(r){
+  const ant=rango;rango=r;let g;try{g=datosGerente()}finally{rango=ant}
+  const{t,vs,done}=g,dias=r==='hoy'?1:+r,tons=sumT(done)/1000,meta=(DB.meta||0)*dias,pt={},pp={};
+  done.forEach(v=>{const k=T(tipoDe(v)).nombre;pt[k]=(pt[k]||0)+neto(v)/1000;const n=P(v.prov).nombre;pp[n]=(pp[n]||0)+neto(v)/1000});
+  const cal=[['Cumple',vs.filter(v=>v.lab&&v.lab.sem==='V').length,'#16a34a'],['Con castigo',vs.filter(v=>v.lab&&v.lab.sem==='A').length,'#d97706'],['Rechazado',vs.filter(v=>v.lab&&v.lab.sem==='R').length,'#dc2626'],['Sin análisis',vs.filter(v=>!v.lab).length,'#94a3b8']];
+  const lq={bruto:0,desc:0,porLiq:0,porPagar:0,pagado:0};done.forEach(v=>{const x=valor(v);lq.bruto+=x.bruto;lq.desc+=x.desc;if(v.lab&&!v.liq)lq.porLiq+=x.neto});
+  (LIQG||[]).forEach(l=>{if(l.estado==='pagada')lq.pagado+=+l.valor_neto;else if(l.estado==='cerrada')lq.porPagar+=+l.valor_neto});
+  const porDia=[];if(dias>1)for(let i=dias-1;i>=0;i--){const f=addDays(t,-i);porDia.push([f,sumT(done.filter(v=>v.fecha===f))/1000])}
+  const d0=dias>1?addDays(t,1-dias):t;
+  return{r,t,d0,dias,vs,done,tons,meta,pct:meta?Math.round(tons/meta*100):0,porDia,
+    tipos:Object.entries(pt).sort((a,b)=>b[1]-a[1]),provs:Object.entries(pp).sort((a,b)=>b[1]-a[1]),cal,lq,
+    pend:[['Dentro del acopio',vs.filter(v=>v.ps==null).length],['Sin pila asignada',vs.filter(v=>!v.pila&&!(v.lab&&v.lab.sem==='R')).length],['Sin análisis',vs.filter(v=>!v.lab).length]],
+    rech:vs.filter(v=>v.lab&&v.lab.sem==='R').length,proc:vs.filter(v=>estado(v)[1]==='c-info').length,alertas:alertas(vs),
     emp:($('#empNombre')||{}).textContent||'Acopio de carbón',ac:AC?AC.nombre+', '+AC.codigo:''};
 }
-function textoResumen(d){
-  return`*${d.emp} — ${d.t}*\n${d.ac}\nRecibido: ${fT(d.tons*1000)} (${d.pct} % de la meta de ${d.meta.toLocaleString('es-CO')} t)\nViajes: ${d.vs.length} · En proceso: ${d.proc} · Rechazados: ${d.rech}\n`+
-    d.tipos.map(([k,v])=>`• ${k}: ${fT(v*1000)}`).join('\n')+`\nAlertas críticas: ${d.al}`;
+const MES_WA=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const fechaLarga=f=>{const[y,m,d]=f.split('-');return(+d)+' de '+MES_WA[+m-1]+' de '+y};
+const periodoTxt=d=>d.dias===1?fechaLarga(d.t):'Del '+fechaLarga(d.d0).replace(/ de \d{4}$/,'')+' al '+fechaLarga(d.t);
+const fM=v=>'$ '+(v/1e6).toLocaleString('es-CO',{maximumFractionDigits:v<1e7?1:0})+' M';
+function textoResumen(d,sec){
+  const L=[`*${d.emp}*`,`${d.ac}${d.ac?' — ':''}${periodoTxt(d)}`];const on=k=>sec.includes(k);
+  if(on('cifras'))L.push('',`Recibido: ${fT(d.tons*1000)}`,`Viajes: ${d.vs.length} · En proceso: ${d.proc} · Rechazados: ${d.rech}`);
+  if(on('meta'))L.push(`Meta: ${d.pct} % de ${d.meta.toLocaleString('es-CO')} t`);
+  if(on('tipos')&&d.tipos.length)L.push('','*Por tipo de carbón*',...d.tipos.map(([k,v])=>`• ${k}: ${fT(v*1000)}`));
+  if(on('calidad'))L.push('','*Calidad*',...d.cal.filter(c=>c[1]).map(c=>`• ${c[0]}: ${c[1]}`));
+  if(on('proveedores')&&d.provs.length)L.push('','*Proveedores*',...d.provs.slice(0,5).map(([k,v])=>`• ${k}: ${fT(v*1000)}`));
+  if(on('pendientes'))L.push('','*Pendientes*',...d.pend.map(p=>`• ${p[0]}: ${p[1]}`));
+  if(on('pagos')&&waVeDinero())L.push('','*Pagos*',`• Valor de compra: ${fCOP(d.lq.bruto)}`,`• Descuentos por calidad: ${fCOP(d.lq.desc)}`,`• Por liquidar: ${fCOP(d.lq.porLiq)}`,`• Liquidado sin pagar: ${fCOP(d.lq.porPagar)}`,`• Pagado: ${fCOP(d.lq.pagado)}`);
+  if(on('alertas')){const b=d.alertas.filter(a=>a[0]==='bad');L.push('',`*Alertas críticas: ${b.length}*`,...b.slice(0,5).map(a=>'• '+a[1]))}
+  return L.join('\n');
 }
-function imagenResumen(d){
-  const W=1080,H=1350,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
-  const F='"Archivo Variable","Archivo",system-ui,sans-serif',FD='"Bricolage Grotesque Variable","Bricolage Grotesque","Archivo",system-ui,sans-serif';
-  const tx=(s,X,Y,sz,col,w=500,al='left',f=F)=>{x.font=`${w} ${sz}px ${f}`;x.fillStyle=col;x.textAlign=al;x.fillText(s,X,Y)};
-  const rr=(X,Y,w,h,r,col,st)=>{x.beginPath();x.roundRect(X,Y,w,h,r);if(col){x.fillStyle=col;x.fill()}if(st){x.strokeStyle=st;x.lineWidth=2;x.stroke()}};
-  const corta=(s,max,sz,w=500)=>{x.font=`${w} ${sz}px ${F}`;if(x.measureText(s).width<=max)return s;while(s.length>1&&x.measureText(s+'…').width>max)s=s.slice(0,-1);return s+'…'};
+function imagenResumen(d,sec){
+  const W=1080,F='"Archivo Variable","Archivo",system-ui,sans-serif',FD='"Bricolage Grotesque Variable","Bricolage Grotesque","Archivo",system-ui,sans-serif',on=k=>sec.includes(k);
   const n1=v=>v.toLocaleString('es-CO',{maximumFractionDigits:1});
-  x.fillStyle='#f3f4f6';x.fillRect(0,0,W,H);
-  // cabecera grafito
-  const g=x.createLinearGradient(0,0,W,260);g.addColorStop(0,'#111827');g.addColorStop(1,'#1f2937');x.fillStyle=g;x.fillRect(0,0,W,250);
-  x.fillStyle='#e8572a';x.fillRect(0,246,W,6);
-  tx('Resumen del día',60,78,30,'#9ca3af',600);
-  tx(corta(d.emp,960,56,800),60,146,56,'#ffffff',800,'left',FD);
-  const [yy,mm,dd]=d.t.split('-'),MES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
-  tx(corta((d.ac?d.ac+'  |  ':'')+(+dd)+' de '+MES[+mm-1]+' de '+yy,960,30),60,202,30,'#d1d5db',500);
-  // cifras
-  const kp=[['Recibido',n1(d.tons)+' t','#111827'],['Viajes',String(d.vs.length),'#2563eb'],['Rechazados',String(d.rech),d.rech?'#dc2626':'#111827'],['Alertas críticas',String(d.al),d.al?'#dc2626':'#16a34a']];
-  kp.forEach(([l,v,col],i)=>{const X=60+i*245,Y=290;rr(X,Y,225,150,22,'#ffffff','#e5e7eb');tx(l,X+22,Y+46,26,'#4b5563',600);tx(v,X+22,Y+118,v.length>7?44:56,col,800,'left',FD)});
-  // donas
-  const dona=(cx,cy,r,gr,partes,centro,sub)=>{let a=-Math.PI/2;const tot=partes.reduce((s,p)=>s+p[0],0);
-    x.lineWidth=gr;x.lineCap='butt';x.strokeStyle='#e5e7eb';x.beginPath();x.arc(cx,cy,r,0,Math.PI*2);x.stroke();
-    if(tot>0)partes.forEach(([v,col])=>{const b=a+Math.PI*2*v/tot;x.strokeStyle=col;x.beginPath();x.arc(cx,cy,r,a,b);x.stroke();a=b});
-    tx(centro,cx,cy+14,r<120&&centro.length>3?44:centro.length>5?50:62,'#111827',800,'center',FD);if(sub)tx(sub,cx,cy+56,24,'#4b5563',600,'center')};
-  rr(60,470,470,500,26,'#ffffff','#e5e7eb');rr(550,470,470,500,26,'#ffffff','#e5e7eb');
-  tx('Meta del día',90,524,32,'#111827',700,'left',FD);
-  const pm=Math.min(100,d.pct);dona(295,730,150,46,[[pm,d.pct>=100?'#16a34a':'#e8572a'],[100-pm,'#e5e7eb']],d.pct+' %','de '+d.meta.toLocaleString('es-CO')+' t');
-  tx('Por tipo de carbón',580,524,32,'#111827',700,'left',FD);
-  const tp=d.tipos.slice(0,5);
-  if(tp.length){dona(785,680,105,38,tp.map(([k,v],i)=>[v,WA_COL[i]]),n1(d.tons),'toneladas');
-    tp.forEach(([k,v],i)=>{const Y=830+i*28;x.fillStyle=WA_COL[i];x.beginPath();x.arc(592,Y-8,8,0,Math.PI*2);x.fill();tx(corta(k,270,22),610,Y,22,'#374151',600);tx(Math.round(v/d.tons*100)+' %',990,Y,22,'#111827',700,'right')})}
-  else{dona(785,720,120,40,[],'0','sin carbón hoy')}
-  // barras por proveedor
-  rr(60,1000,960,290,26,'#ffffff','#e5e7eb');tx('Toneladas por proveedor',90,1052,32,'#111827',700,'left',FD);
-  const pv=d.provs.slice(0,5),mx=pv.length?pv[0][1]:1;
-  if(!pv.length)tx('Todavía no hay viajes pesados hoy.',90,1150,28,'#6b7280',500);
-  pv.forEach(([k,v],i)=>{const Y=1082+i*40,bx=430,bw=430;tx(corta(k,320,24),90,Y+22,24,'#374151',600);rr(bx,Y+4,bw,24,12,'#eef0f3');rr(bx,Y+4,Math.max(24,bw*v/mx),24,12,i===0?'#e8572a':'#f59e6b');tx(n1(v)+' t',990,Y+23,24,'#111827',700,'right')});
-  tx('Acopio de carbón  |  trazabilidad, calidad y pago justo',W/2,1328,22,'#6b7280',500,'center');
+  const B=[];   // bloques: {h, half, draw(x,X,Y,w)}
+  if(on('cifras'))B.push({h:150,draw(x,X,Y,w,u){const kp=[['Recibido',n1(d.tons)+' t','#111827'],['Viajes',String(d.vs.length),'#2563eb'],['Rechazados',String(d.rech),d.rech?'#dc2626':'#111827'],['Alertas críticas',String(d.alertas.filter(a=>a[0]==='bad').length),d.alertas.some(a=>a[0]==='bad')?'#dc2626':'#16a34a']];
+    const cw=(w-60)/4;kp.forEach(([l,v,col],i)=>{const cx=X+i*(cw+20);u.rr(cx,Y,cw,150,22,'#ffffff','#e5e7eb');u.tx(l,cx+22,Y+46,26,'#4b5563',600);u.tx(v,cx+22,Y+118,v.length>7?44:56,col,800,'left',FD)})}});
+  if(on('meta'))B.push(d.dias===1?{h:440,half:true,draw(x,X,Y,w,u){u.panel(X,Y,w,440,'Meta del día');const pm=Math.min(100,d.pct);u.dona(X+w/2,Y+250,140,44,[[pm,d.pct>=100?'#16a34a':'#e8572a'],[100-pm,'#e5e7eb']],d.pct+' %','de '+d.meta.toLocaleString('es-CO')+' t')}}
+    :{h:470,draw(x,X,Y,w,u){u.panel(X,Y,w,470,'Toneladas por día frente a la meta');const md=DB.meta||0,mx=Math.max(md*1.15,...d.porDia.map(p=>p[1]),1),px=X+40,pw=w-80,py=Y+90,ph=260,bw=pw/d.porDia.length;
+      d.porDia.forEach(([f,v],i)=>{const h=v/mx*ph;u.rr(px+i*bw+bw*0.15,py+ph-h,bw*0.7,Math.max(h,2),Math.min(8,bw*0.3),v>=md?'#16a34a':'#e8572a');if(d.porDia.length<=10||i%5===0||i===d.porDia.length-1)u.tx(String(+f.slice(8)),px+i*bw+bw/2,py+ph+32,20,'#6b7280',600,'center')});
+      const ly=py+ph-md/mx*ph;x.setLineDash([10,8]);x.strokeStyle='#111827';x.lineWidth=2;x.beginPath();x.moveTo(px,ly);x.lineTo(px+pw,ly);x.stroke();x.setLineDash([]);u.tx('Meta '+md.toLocaleString('es-CO')+' t/día',px+pw,ly-10,20,'#111827',700,'right');
+      u.tx(d.pct+' % de la meta del periodo ('+n1(d.tons)+' de '+d.meta.toLocaleString('es-CO')+' t)',X+30,Y+440,22,'#374151',600)}});
+  const leyenda=(u,X,Y,w,items,tot)=>items.forEach(([k,v,col],i)=>{const yy=Y+i*30;x0.fillStyle=col;x0.beginPath();x0.arc(X+12,yy-8,8,0,Math.PI*2);x0.fill();u.tx(u.corta(k,w-120,22),X+30,yy,22,'#374151',600);u.tx(tot?Math.round(v/tot*100)+' %':String(v),X+w-10,yy,22,'#111827',700,'right')});
+  let x0;
+  if(on('tipos'))B.push({h:440,half:true,draw(x,X,Y,w,u){u.panel(X,Y,w,440,'Por tipo de carbón');const tp=d.tipos.slice(0,5).map(([k,v],i)=>[k,v,WA_COL[i]]);
+    if(tp.length){if(w>600){u.dona(X+w*0.3,Y+250,120,40,tp.map(p=>[p[1],p[2]]),n1(d.tons),'toneladas');leyenda(u,X+w*0.56,Y+250-tp.length*15+8,w*0.4,tp,d.tons)}else{u.dona(X+w/2,Y+200,100,36,tp.map(p=>[p[1],p[2]]),n1(d.tons),'toneladas');leyenda(u,X+30,Y+335,w-50,tp.slice(0,4),d.tons)}}else u.dona(X+w/2,Y+240,115,38,[],'0','sin carbón')}});
+  if(on('calidad'))B.push({h:440,half:true,draw(x,X,Y,w,u){u.panel(X,Y,w,440,'Calidad de los viajes');const c=d.cal.filter(z=>z[1]),tot=c.reduce((s,z)=>s+z[1],0);
+    if(w>600){u.dona(X+w*0.3,Y+250,120,40,c.map(z=>[z[1],z[2]]),String(tot),'viajes');leyenda(u,X+w*0.56,Y+250-c.length*15+8,w*0.4,c,0)}else{u.dona(X+w/2,Y+200,100,36,c.map(z=>[z[1],z[2]]),String(tot),'viajes');leyenda(u,X+30,Y+335,w-50,c,0)}}});
+  const barras=(titulo,items,fmt,colores)=>({h:110+Math.max(1,items.length)*44,draw(x,X,Y,w,u){const h=110+Math.max(1,items.length)*44;u.panel(X,Y,w,h,titulo);
+    if(!items.length){u.tx('Sin datos en este periodo.',X+30,Y+110,24,'#6b7280',500);return}const mx=Math.max(...items.map(i=>i[1]),1),lx=X+30,bx=X+Math.round(w*0.38),bw=w-Math.round(w*0.38)-170;
+    items.forEach(([k,v],i)=>{const yy=Y+86+i*44;u.tx(u.corta(k,bx-lx-16,24),lx,yy+22,24,'#374151',600);u.rr(bx,yy+4,bw,24,12,'#eef0f3');if(v>0)u.rr(bx,yy+4,Math.max(24,bw*v/mx),24,12,colores?colores[i]:(i===0?'#e8572a':'#f59e6b'));u.tx(fmt(v),X+w-30,yy+23,24,'#111827',700,'right')})}});
+  if(on('proveedores'))B.push(barras('Toneladas por proveedor',d.provs.slice(0,5),v=>n1(v)+' t'));
+  if(on('pendientes'))B.push(barras('Recepciones pendientes',d.pend,v=>String(v),['#2563eb','#d97706','#7c3aed']));
+  if(on('pagos')&&waVeDinero()){const l=d.lq;B.push(barras('Liquidaciones y pagos',[['Valor de compra',l.bruto],['Descuentos por calidad',l.desc],['Por liquidar',l.porLiq],['Liquidado sin pagar',l.porPagar],['Pagado',l.pagado]],fM,['#111827','#dc2626','#2563eb','#d97706','#16a34a']))}
+  if(on('alertas')){const al=d.alertas.slice(0,5);B.push({h:110+Math.max(1,al.length)*44,draw(x,X,Y,w,u){u.panel(X,Y,w,110+Math.max(1,al.length)*44,'Alertas ('+d.alertas.length+')');
+    if(!al.length){u.tx('Sin alertas en este periodo.',X+30,Y+110,24,'#16a34a',600);return}al.forEach(([c,t2],i)=>{const yy=Y+86+i*44;x.fillStyle=c==='bad'?'#dc2626':'#d97706';x.beginPath();x.arc(X+40,yy+16,9,0,Math.PI*2);x.fill();u.tx(u.corta(t2,w-110,23),X+62,yy+24,23,'#374151',500)})}})}
+  // acomodo: bloques "half" consecutivos van de a dos
+  const filas=[];for(let i=0;i<B.length;i++){if(B[i].half&&B[i+1]&&B[i+1].half){filas.push([B[i],B[i+1]]);i++}else filas.push([B[i]])}
+  const top=270,gap=24,H=top+filas.reduce((s,f)=>s+Math.max(...f.map(b=>b.h))+gap,0)+50;
+  const c=document.createElement('canvas');c.width=W;c.height=Math.max(H,520);const x=c.getContext('2d');x0=x;
+  const u={tx(s,X,Y,sz,col,w=500,al='left',f=F){x.font=`${w} ${sz}px ${f}`;x.fillStyle=col;x.textAlign=al;x.fillText(s,X,Y)},
+    rr(X,Y,w,h,r,col,st){x.beginPath();x.roundRect(X,Y,w,h,r);if(col){x.fillStyle=col;x.fill()}if(st){x.strokeStyle=st;x.lineWidth=2;x.stroke()}},
+    corta(s,max,sz,w=500){x.font=`${w} ${sz}px ${F}`;if(x.measureText(s).width<=max)return s;while(s.length>1&&x.measureText(s+'…').width>max)s=s.slice(0,-1);return s+'…'},
+    panel(X,Y,w,h,t2){u.rr(X,Y,w,h,26,'#ffffff','#e5e7eb');u.tx(u.corta(t2,w-60,30,700),X+30,Y+52,30,'#111827',700,'left',FD)},
+    dona(cx,cy,r,gr,partes,centro,sub){let a=-Math.PI/2;const tot=partes.reduce((s,p)=>s+p[0],0);x.lineWidth=gr;x.strokeStyle='#e5e7eb';x.beginPath();x.arc(cx,cy,r,0,Math.PI*2);x.stroke();
+      if(tot>0)partes.forEach(([v,col])=>{if(!v)return;const b=a+Math.PI*2*v/tot;x.strokeStyle=col;x.beginPath();x.arc(cx,cy,r,a,b);x.stroke();a=b});
+      u.tx(centro,cx,cy+14,r<120&&centro.length>3?42:centro.length>5?50:60,'#111827',800,'center',FD);if(sub)u.tx(sub,cx,cy+52,22,'#4b5563',600,'center')}};
+  x.fillStyle='#f3f4f6';x.fillRect(0,0,W,c.height);
+  const g=x.createLinearGradient(0,0,W,250);g.addColorStop(0,'#111827');g.addColorStop(1,'#1f2937');x.fillStyle=g;x.fillRect(0,0,W,236);x.fillStyle='#e8572a';x.fillRect(0,232,W,6);
+  u.tx(d.dias===1?'Resumen del día':'Resumen de los últimos '+d.dias+' días',60,74,30,'#9ca3af',600);
+  u.tx(u.corta(d.emp,960,54,800),60,140,54,'#ffffff',800,'left',FD);
+  u.tx(u.corta((d.ac?d.ac+'  |  ':'')+periodoTxt(d),960,28),60,192,28,'#d1d5db',500);
+  let Y=top;filas.forEach(f=>{const w=f.length===2?468:960;f.forEach((b,i)=>b.draw(x,60+i*(w+24),Y,w,u));Y+=Math.max(...f.map(b=>b.h))+gap});
+  if(!B.length)u.tx('Elige al menos una sección.',W/2,Y+60,28,'#6b7280',500,'center');
+  u.tx('Acopio de carbón  |  trazabilidad, calidad y pago justo',W/2,c.height-22,22,'#6b7280',500,'center');
   return c;
 }
 async function resumenWa(){
-  const d=datosResumen(),txt=textoResumen(d);
-  try{await document.fonts.ready}catch(e){}
-  const c=imagenResumen(d),url=c.toDataURL('image/png'),nom='resumen-acopio-'+d.t+'.png';
-  const blob=await new Promise(r=>c.toBlob(r,'image/png')),file=blob&&typeof File==='function'?new File([blob],nom,{type:'image/png'}):null;
-  const comparte=!!(file&&navigator.canShare&&navigator.canShare({files:[file]}));
-  modal(`<h2>Resumen para WhatsApp</h2><p class="mut">${comparte?'Toca "Enviar por WhatsApp" y elige WhatsApp: se envía la imagen con barras y donas, y el texto.':'Descarga o copia la imagen y pégala en WhatsApp Web; el texto lo puedes copiar aparte.'}</p>
-  <img class="wa-img" src="${url}" alt="Resumen del día con donas de meta y tipo de carbón y barras por proveedor">
-  <div class="row">${comparte?`<button class="pri" id="shWa">${svg('wa')}Enviar por WhatsApp</button>`:`<button class="pri" id="ciWa">Copiar imagen</button>`}<a class="btn-link" href="${url}" download="${nom}"><button class="ic">Descargar imagen</button></a><button id="cpWa">Copiar texto</button><button data-close>Cerrar</button></div>`);
-  $('#cpWa').onclick=()=>navigator.clipboard.writeText(txt).then(()=>toast('Texto copiado'),()=>toast('No se pudo copiar'));
-  if(comparte)$('#shWa').onclick=()=>navigator.share({files:[file],text:txt,title:'Resumen del día'}).catch(e=>{if(e&&e.name!=='AbortError')toast('No se pudo compartir')});
-  else $('#ciWa').onclick=()=>{try{navigator.clipboard.write([new ClipboardItem({'image/png':blob})]).then(()=>toast('Imagen copiada: pégala en WhatsApp'),()=>toast('Usa "Descargar imagen"'))}catch(e){toast('Usa "Descargar imagen"')}};
+  waPrefs();if(!WA.r)WA.r=rango;
+  const secs=WA_SEC.filter(([k])=>k!=='pagos'||waVeDinero());
+  modal(`<h2>Resumen para WhatsApp</h2>
+  <p class="mut">Elige el periodo y lo que quieres enviar; la imagen se arma con barras y donas.</p>
+  <div class="seg wa-per" role="group" aria-label="Periodo del resumen">${[['hoy','Hoy'],['7','7 días'],['30','30 días']].map(([k,l])=>`<button data-war="${k}" class="${WA.r===k?'on':''}" aria-pressed="${WA.r===k}">${l}</button>`).join('')}</div>
+  <div class="wa-sec">${secs.map(([k,l])=>`<label><input type="checkbox" data-was="${k}" ${WA.sec.includes(k)?'checked':''}><span>${l}</span></label>`).join('')}</div>
+  <div class="row wa-acc" id="waAcc"></div>
+  <img class="wa-img" id="waImg" alt="Resumen con gráficas de barras y donas">`);
+  const pinta=async()=>{
+    const sec=WA.sec.filter(k=>secs.some(s=>s[0]===k)),d=datosResumen(WA.r),txt=textoResumen(d,sec);
+    try{await document.fonts.ready}catch(e){}
+    const c=imagenResumen(d,sec),url=c.toDataURL('image/png'),nom='resumen-acopio-'+(d.dias===1?d.t:d.d0+'-a-'+d.t)+'.png';
+    const blob=await new Promise(r=>c.toBlob(r,'image/png')),file=blob&&typeof File==='function'?new File([blob],nom,{type:'image/png'}):null;
+    const comparte=!!(file&&navigator.canShare&&navigator.canShare({files:[file]}));
+    if(!$('#waImg'))return;$('#waImg').src=url;
+    $('#waAcc').innerHTML=`${comparte?`<button class="pri" id="shWa">${svg('wa')}Enviar por WhatsApp</button>`:`<button class="pri" id="ciWa">Copiar imagen</button>`}<a href="${url}" download="${nom}"><button class="ic">Descargar imagen</button></a><button id="cpWa">Copiar texto</button><button data-close>Cerrar</button>`;
+    $('#cpWa').onclick=()=>navigator.clipboard.writeText(txt).then(()=>toast('Texto copiado'),()=>toast('No se pudo copiar'));
+    if(comparte)$('#shWa').onclick=()=>navigator.share({files:[file],text:txt,title:'Resumen del acopio'}).catch(e=>{if(e&&e.name!=='AbortError')toast('No se pudo compartir')});
+    else $('#ciWa').onclick=()=>{try{navigator.clipboard.write([new ClipboardItem({'image/png':blob})]).then(()=>toast('Imagen copiada: pégala en WhatsApp'),()=>toast('Usa "Descargar imagen"'))}catch(e){toast('Usa "Descargar imagen"')}};
+  };
+  $('#mbox').querySelectorAll('[data-war]').forEach(b=>b.onclick=()=>{WA.r=b.dataset.war;$('#mbox').querySelectorAll('[data-war]').forEach(z=>{z.classList.toggle('on',z===b);z.setAttribute('aria-pressed',z===b)});pinta()});
+  $('#mbox').querySelectorAll('[data-was]').forEach(i=>i.onchange=()=>{WA.sec=[...$('#mbox').querySelectorAll('[data-was]:checked')].map(z=>z.dataset.was);try{localStorage.setItem('wa_secciones',JSON.stringify(WA.sec))}catch(e){}pinta()});
+  await pinta();
 }
 
 function vBascula(){
@@ -986,7 +1026,7 @@ function pintarCabecera(){
   }else sub.textContent=AC?AC.nombre+', '+AC.codigo:'Recepción de carbón metalúrgico';
 }
 /* ============ Acceso (v3.1): identidad a la izquierda, formulario a la derecha, soporte, estado y recuperación ============ */
-const VERSION='v3.6';
+const VERSION='v3.7';
 // Canal de soporte de la plataforma: se muestra solo si está lleno (WhatsApp con indicativo, sin espacios: '573001234567')
 const SOPORTE={whatsapp:'573506360029',correo:''};
 // Ventas: WhatsApp comercial para "Solicitar una demostración" (con indicativo, sin espacios). Vacío = no se muestra el botón.

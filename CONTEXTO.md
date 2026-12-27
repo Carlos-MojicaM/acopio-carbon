@@ -98,3 +98,4 @@ v3.4 · Acceso "vendedor" (20-12-2026; Carlos: la pantalla de ingreso de todos l
 
 ## v3.6 (27-12-2026)
 - Resumen para WhatsApp: ahora genera una imagen 1080x1350 (canvas) con cifras, dona de meta del día, dona por tipo de carbón y barras de toneladas por proveedor. En celular se envía con el menú Compartir (navigator.share con archivo + texto); en PC: Copiar imagen / Descargar imagen / Copiar texto.
+- v3.7: el resumen deja elegir periodo (Hoy, 7 días, 30 días) y secciones (cifras, meta, tipo de carbón, calidad, proveedores, pendientes, liquidaciones y pagos, alertas). Las secciones elegidas se recuerdan en el navegador (localStorage wa_secciones). La imagen crece según las secciones. Pagos solo para quien ve dinero.

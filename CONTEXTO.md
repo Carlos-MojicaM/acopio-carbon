@@ -95,3 +95,6 @@ v3.4 · Acceso "vendedor" (20-12-2026; Carlos: la pantalla de ingreso de todos l
 - La pantalla "Gerente" (vista inicio) va en fondo blanco (body.vista-gerente); el menú lateral y la cabecera siguen en grafito. Las demás pantallas siguen en grafito con tarjetas blancas.
 - La pantalla de ingreso (acceso) también va en blanco: panel del formulario blanco; la foto con la animación se mantiene.
 - Fondo de las pantallas grafito: textura propia img/fondo-grafito.webp (malla perforada en panal densa, 512 px mostrada a 256 px para nitidez en pantallas retina). Gerente e ingreso siguen en blanco.
+
+## v3.6 (27-12-2026)
+- Resumen para WhatsApp: ahora genera una imagen 1080x1350 (canvas) con cifras, dona de meta del día, dona por tipo de carbón y barras de toneladas por proveedor. En celular se envía con el menú Compartir (navigator.share con archivo + texto); en PC: Copiar imagen / Descargar imagen / Copiar texto.

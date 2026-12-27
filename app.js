@@ -294,15 +294,73 @@ function fichaViaje(id){
   <dt>Humedad</dt><dd>${f1(v.lab.hum)} %</dd><dt>Cenizas</dt><dd>${f1(v.lab.cen)} %</dd><dt>Volátiles</dt><dd>${f1(v.lab.mv)} %</dd><dt>Azufre</dt><dd>${f1(v.lab.az)} %</dd><dt>Poder calorífico</dt><dd>${v.lab.pc?Number(v.lab.pc).toLocaleString('es-CO')+' kcal/kg':'–'}</dd><dt>FSI</dt><dd>${f1(v.lab.fsi)}</dd><dt>Resultado</dt><dd>${semChip(v.lab)}</dd></dl>`:'<p class="mut">Pendiente de análisis.</p>'}
   <h3 class="sec">Patio y pago</h3><dl class="kv"><dt>Pila</dt><dd>${v.pila?esc(PI(v.pila).nombre):'Sin asignar'}</dd><dt>Valor bruto</dt><dd>${fCOP(val.bruto)}</dd><dt>Descuento calidad</dt><dd>${fCOP(val.desc)}</dd><dt>A pagar</dt><dd>${fCOP(val.neto)}</dd><dt>Precio aplicado</dt><dd>${v.lab&&v.lab.precio!=null?fCOP(v.lab.precio)+' / t':'—'}</dd><dt>Liquidación</dt><dd>${v.liq?esc((LIQS.find(l=>l.id===v.liq)||{}).numero||'Liquidado')+' (bloqueado)':'Pendiente'}</dd></dl>`);
 }
-function resumenWa(){
-  const t=hoy(),vs=DB.viajes.filter(v=>v.fecha===t),done=vs.filter(v=>v.ps!=null),tons=done.reduce((s,v)=>s+neto(v),0),pt={};
-  done.forEach(v=>{const k=T(v.lab?v.lab.tipoReal:v.tipoDecl).nombre;pt[k]=(pt[k]||0)+neto(v)});
-  const al=alertas(vs).filter(a=>a[0]==='bad').length;
-  const txt=`*Acopio de carbón — ${t}*\nRecibido: ${fT(tons)} (${Math.round(tons/1000/DB.meta*100)} % de la meta)\nViajes: ${vs.length} · Rechazados: ${vs.filter(v=>v.lab&&v.lab.sem==='R').length}\n`+Object.entries(pt).map(([k,v])=>`• ${k}: ${fT(v)}`).join('\n')+`\nAlertas críticas: ${al}`;
-  modal(`<h2>Resumen para WhatsApp</h2><p class="mut">El envío automático diario se activará con la API oficial de WhatsApp. Por ahora puedes copiarlo o abrirlo.</p>
-  <pre class="wa">${esc(txt)}</pre>
-  <div class="row"><button class="pri" id="cpWa">Copiar</button><a href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener"><button class="ic">${svg('wa')}Abrir en WhatsApp</button></a><button data-close>Cerrar</button></div>`);
-  $('#cpWa').onclick=()=>navigator.clipboard.writeText(txt).then(()=>toast('Resumen copiado'),()=>toast('No se pudo copiar; selecciónalo a mano'));
+/* ============ Resumen para WhatsApp (v3.6): imagen con barras y donas + texto ============ */
+const WA_COL=['#e8572a','#2563eb','#16a34a','#d97706','#7c3aed','#0891b2','#64748b'];
+function datosResumen(){
+  const t=hoy(),vs=DB.viajes.filter(v=>v.fecha===t),done=vs.filter(v=>v.ps!=null),tons=done.reduce((s,v)=>s+neto(v),0)/1000;
+  const pt={},pp={};
+  done.forEach(v=>{const k=T(v.lab?v.lab.tipoReal:v.tipoDecl).nombre;pt[k]=(pt[k]||0)+neto(v)/1000;const n=P(v.prov).nombre;pp[n]=(pp[n]||0)+neto(v)/1000});
+  const rech=vs.filter(v=>v.lab&&v.lab.sem==='R').length,proc=vs.filter(v=>estado(v)[1]==='c-info').length;
+  return{t,vs,done,tons,meta:DB.meta||0,pct:DB.meta?Math.round(tons/DB.meta*100):0,
+    tipos:Object.entries(pt).sort((a,b)=>b[1]-a[1]),provs:Object.entries(pp).sort((a,b)=>b[1]-a[1]),
+    rech,proc,al:alertas(vs).filter(a=>a[0]==='bad').length,
+    emp:($('#empNombre')||{}).textContent||'Acopio de carbón',ac:AC?AC.nombre+', '+AC.codigo:''};
+}
+function textoResumen(d){
+  return`*${d.emp} — ${d.t}*\n${d.ac}\nRecibido: ${fT(d.tons*1000)} (${d.pct} % de la meta de ${d.meta.toLocaleString('es-CO')} t)\nViajes: ${d.vs.length} · En proceso: ${d.proc} · Rechazados: ${d.rech}\n`+
+    d.tipos.map(([k,v])=>`• ${k}: ${fT(v*1000)}`).join('\n')+`\nAlertas críticas: ${d.al}`;
+}
+function imagenResumen(d){
+  const W=1080,H=1350,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+  const F='"Archivo Variable","Archivo",system-ui,sans-serif',FD='"Bricolage Grotesque Variable","Bricolage Grotesque","Archivo",system-ui,sans-serif';
+  const tx=(s,X,Y,sz,col,w=500,al='left',f=F)=>{x.font=`${w} ${sz}px ${f}`;x.fillStyle=col;x.textAlign=al;x.fillText(s,X,Y)};
+  const rr=(X,Y,w,h,r,col,st)=>{x.beginPath();x.roundRect(X,Y,w,h,r);if(col){x.fillStyle=col;x.fill()}if(st){x.strokeStyle=st;x.lineWidth=2;x.stroke()}};
+  const corta=(s,max,sz,w=500)=>{x.font=`${w} ${sz}px ${F}`;if(x.measureText(s).width<=max)return s;while(s.length>1&&x.measureText(s+'…').width>max)s=s.slice(0,-1);return s+'…'};
+  const n1=v=>v.toLocaleString('es-CO',{maximumFractionDigits:1});
+  x.fillStyle='#f3f4f6';x.fillRect(0,0,W,H);
+  // cabecera grafito
+  const g=x.createLinearGradient(0,0,W,260);g.addColorStop(0,'#111827');g.addColorStop(1,'#1f2937');x.fillStyle=g;x.fillRect(0,0,W,250);
+  x.fillStyle='#e8572a';x.fillRect(0,246,W,6);
+  tx('Resumen del día',60,78,30,'#9ca3af',600);
+  tx(corta(d.emp,960,56,800),60,146,56,'#ffffff',800,'left',FD);
+  const [yy,mm,dd]=d.t.split('-'),MES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  tx(corta((d.ac?d.ac+'  |  ':'')+(+dd)+' de '+MES[+mm-1]+' de '+yy,960,30),60,202,30,'#d1d5db',500);
+  // cifras
+  const kp=[['Recibido',n1(d.tons)+' t','#111827'],['Viajes',String(d.vs.length),'#2563eb'],['Rechazados',String(d.rech),d.rech?'#dc2626':'#111827'],['Alertas críticas',String(d.al),d.al?'#dc2626':'#16a34a']];
+  kp.forEach(([l,v,col],i)=>{const X=60+i*245,Y=290;rr(X,Y,225,150,22,'#ffffff','#e5e7eb');tx(l,X+22,Y+46,26,'#4b5563',600);tx(v,X+22,Y+118,v.length>7?44:56,col,800,'left',FD)});
+  // donas
+  const dona=(cx,cy,r,gr,partes,centro,sub)=>{let a=-Math.PI/2;const tot=partes.reduce((s,p)=>s+p[0],0);
+    x.lineWidth=gr;x.lineCap='butt';x.strokeStyle='#e5e7eb';x.beginPath();x.arc(cx,cy,r,0,Math.PI*2);x.stroke();
+    if(tot>0)partes.forEach(([v,col])=>{const b=a+Math.PI*2*v/tot;x.strokeStyle=col;x.beginPath();x.arc(cx,cy,r,a,b);x.stroke();a=b});
+    tx(centro,cx,cy+14,r<120&&centro.length>3?44:centro.length>5?50:62,'#111827',800,'center',FD);if(sub)tx(sub,cx,cy+56,24,'#4b5563',600,'center')};
+  rr(60,470,470,500,26,'#ffffff','#e5e7eb');rr(550,470,470,500,26,'#ffffff','#e5e7eb');
+  tx('Meta del día',90,524,32,'#111827',700,'left',FD);
+  const pm=Math.min(100,d.pct);dona(295,730,150,46,[[pm,d.pct>=100?'#16a34a':'#e8572a'],[100-pm,'#e5e7eb']],d.pct+' %','de '+d.meta.toLocaleString('es-CO')+' t');
+  tx('Por tipo de carbón',580,524,32,'#111827',700,'left',FD);
+  const tp=d.tipos.slice(0,5);
+  if(tp.length){dona(785,680,105,38,tp.map(([k,v],i)=>[v,WA_COL[i]]),n1(d.tons),'toneladas');
+    tp.forEach(([k,v],i)=>{const Y=830+i*28;x.fillStyle=WA_COL[i];x.beginPath();x.arc(592,Y-8,8,0,Math.PI*2);x.fill();tx(corta(k,270,22),610,Y,22,'#374151',600);tx(Math.round(v/d.tons*100)+' %',990,Y,22,'#111827',700,'right')})}
+  else{dona(785,720,120,40,[],'0','sin carbón hoy')}
+  // barras por proveedor
+  rr(60,1000,960,290,26,'#ffffff','#e5e7eb');tx('Toneladas por proveedor',90,1052,32,'#111827',700,'left',FD);
+  const pv=d.provs.slice(0,5),mx=pv.length?pv[0][1]:1;
+  if(!pv.length)tx('Todavía no hay viajes pesados hoy.',90,1150,28,'#6b7280',500);
+  pv.forEach(([k,v],i)=>{const Y=1082+i*40,bx=430,bw=430;tx(corta(k,320,24),90,Y+22,24,'#374151',600);rr(bx,Y+4,bw,24,12,'#eef0f3');rr(bx,Y+4,Math.max(24,bw*v/mx),24,12,i===0?'#e8572a':'#f59e6b');tx(n1(v)+' t',990,Y+23,24,'#111827',700,'right')});
+  tx('Acopio de carbón  |  trazabilidad, calidad y pago justo',W/2,1328,22,'#6b7280',500,'center');
+  return c;
+}
+async function resumenWa(){
+  const d=datosResumen(),txt=textoResumen(d);
+  try{await document.fonts.ready}catch(e){}
+  const c=imagenResumen(d),url=c.toDataURL('image/png'),nom='resumen-acopio-'+d.t+'.png';
+  const blob=await new Promise(r=>c.toBlob(r,'image/png')),file=blob&&typeof File==='function'?new File([blob],nom,{type:'image/png'}):null;
+  const comparte=!!(file&&navigator.canShare&&navigator.canShare({files:[file]}));
+  modal(`<h2>Resumen para WhatsApp</h2><p class="mut">${comparte?'Toca "Enviar por WhatsApp" y elige WhatsApp: se envía la imagen con barras y donas, y el texto.':'Descarga o copia la imagen y pégala en WhatsApp Web; el texto lo puedes copiar aparte.'}</p>
+  <img class="wa-img" src="${url}" alt="Resumen del día con donas de meta y tipo de carbón y barras por proveedor">
+  <div class="row">${comparte?`<button class="pri" id="shWa">${svg('wa')}Enviar por WhatsApp</button>`:`<button class="pri" id="ciWa">Copiar imagen</button>`}<a class="btn-link" href="${url}" download="${nom}"><button class="ic">Descargar imagen</button></a><button id="cpWa">Copiar texto</button><button data-close>Cerrar</button></div>`);
+  $('#cpWa').onclick=()=>navigator.clipboard.writeText(txt).then(()=>toast('Texto copiado'),()=>toast('No se pudo copiar'));
+  if(comparte)$('#shWa').onclick=()=>navigator.share({files:[file],text:txt,title:'Resumen del día'}).catch(e=>{if(e&&e.name!=='AbortError')toast('No se pudo compartir')});
+  else $('#ciWa').onclick=()=>{try{navigator.clipboard.write([new ClipboardItem({'image/png':blob})]).then(()=>toast('Imagen copiada: pégala en WhatsApp'),()=>toast('Usa "Descargar imagen"'))}catch(e){toast('Usa "Descargar imagen"')}};
 }
 
 function vBascula(){
@@ -928,7 +986,7 @@ function pintarCabecera(){
   }else sub.textContent=AC?AC.nombre+', '+AC.codigo:'Recepción de carbón metalúrgico';
 }
 /* ============ Acceso (v3.1): identidad a la izquierda, formulario a la derecha, soporte, estado y recuperación ============ */
-const VERSION='v3.5';
+const VERSION='v3.6';
 // Canal de soporte de la plataforma: se muestra solo si está lleno (WhatsApp con indicativo, sin espacios: '573001234567')
 const SOPORTE={whatsapp:'573506360029',correo:''};
 // Ventas: WhatsApp comercial para "Solicitar una demostración" (con indicativo, sin espacios). Vacío = no se muestra el botón.

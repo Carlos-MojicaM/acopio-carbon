@@ -108,4 +108,4 @@ v3.4 · Acceso "vendedor" (20-12-2026; Carlos: la pantalla de ingreso de todos l
 - Vidrio en capas: 1) cabecera/menú/barra inferior vidrio oscuro blur 24; 2) tarjeta principal (hero) y selectores vidrio grafito blur 16 con borde de luz; 3) tarjetas blancas esmeriladas blur 12. Respeta prefers-reduced-transparency.
 - Luz ambiental: brillo brasa arriba a la izquierda y azul abajo a la derecha; sombras de tarjetas con luz cálida. Gerente e ingreso siguen en blanco (luz muy suave).
 - Todo el bloque está en <style id="v4"> al final de index.html.
-- Tarjetas de la capa 3 con transparencia (blanco al 76-70 %, desenfoque 20 px).
+- Tarjetas de la capa 3 con transparencia (blanco al 56-44 %, desenfoque 18 px; texto gris más oscuro dentro de ellas).

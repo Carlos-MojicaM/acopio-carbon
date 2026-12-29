@@ -99,3 +99,12 @@ v3.4 · Acceso "vendedor" (20-12-2026; Carlos: la pantalla de ingreso de todos l
 ## v3.6 (27-12-2026)
 - Resumen para WhatsApp: ahora genera una imagen 1080x1350 (canvas) con cifras, dona de meta del día, dona por tipo de carbón y barras de toneladas por proveedor. En celular se envía con el menú Compartir (navigator.share con archivo + texto); en PC: Copiar imagen / Descargar imagen / Copiar texto.
 - v3.7: el resumen deja elegir periodo (Hoy, 7 días, 30 días) y secciones (cifras, meta, tipo de carbón, calidad, proveedores, pendientes, liquidaciones y pagos, alertas). Las secciones elegidas se recuerdan en el navegador (localStorage wa_secciones). La imagen crece según las secciones. Pagos solo para quien ve dinero.
+
+## v4.0 (29-12-2026) — Sistema de diseño
+- Cuadrícula de 8 puntos: todos los padding/margin/gap redondeados a múltiplos de 8 (4 solo en ajustes finos); radios 8/12/16/24. Tokens --s05..--s8.
+- Escala tipográfica 12·14·16·20·24·32·40·48 (tokens --t-xs..--t-4xl) con interlineado en múltiplos de 4/8. Todos los font-size del CSS mapeados a la escala.
+- Jerarquía: título de pantalla 32/40 px, módulo 24, tarjeta 20, texto 16, etiquetas 14, notas 12; una acción principal con luz.
+- Imagen a pantalla completa (pantallas grafito): img/fondo-app.webp y fondo-app-cel.webp — foto aérea de patio de carbón con apilador, Pexels (autora: Kelly, licencia libre de Pexels, sin atribución obligatoria). Va en body::after fijo con capa oscura.
+- Vidrio en capas: 1) cabecera/menú/barra inferior vidrio oscuro blur 24; 2) tarjeta principal (hero) y selectores vidrio grafito blur 16 con borde de luz; 3) tarjetas blancas esmeriladas blur 12. Respeta prefers-reduced-transparency.
+- Luz ambiental: brillo brasa arriba a la izquierda y azul abajo a la derecha; sombras de tarjetas con luz cálida. Gerente e ingreso siguen en blanco (luz muy suave).
+- Todo el bloque está en <style id="v4"> al final de index.html.

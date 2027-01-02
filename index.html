@@ -138,7 +138,8 @@ nav.tabs .mas{display:none}
 </style>
 <header><div class="wrap">
   <div class="marca"><span class="logo-box" id="logoBox" aria-hidden="true">AC</span><div style="min-width:0"><div class="emp" id="empNombre">Acopio de Carbón</div><div class="sub">Recepción de carbón metalúrgico</div></div></div>
-  <nav class="tabs" id="tabs" aria-label="Secciones"></nav>
+  <nav class="tabs" id="tabs" aria-label="Accesos rápidos"></nav>
+  <nav id="lat" aria-label="Menú principal"><i id="latTab" aria-hidden="true"></i><div id="latC"></div></nav><div id="latVelo"></div>
 </div></header>
 
 <style>
@@ -966,6 +967,94 @@ button.pri,.pri{box-shadow:0 1px 0 #ffffff40 inset,0 8px 24px -8px #e8572a99}
 /* Ventanas emergentes: el fondo se desenfoca */
 #modal.on{-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 @media (prefers-reduced-transparency:reduce){:root[data-theme=grafito] :is(header,nav.tabs,.hero,.card,.p,.k,.kpi){-webkit-backdrop-filter:none;backdrop-filter:none}}
+</style>
+<style id="menu-vidrio">
+/* =====================================================================
+   v4.1 — Menú lateral de vidrio. La imagen del patio va dentro del menú, así el vidrio
+   se ve y el texto se lee igual en todas las plantillas y pantallas.
+   Niveles: data-vidrio = firme | medio | transparente (se guarda en cada equipo)
+   ===================================================================== */
+:root{--lat:280px;--lomo:#fff;--lomoink:#15171a;--tinte:.52;--difu:2px}
+:root[data-vidrio=medio]{--tinte:.7;--difu:9px}:root[data-vidrio=firme]{--tinte:.9;--difu:16px}
+:root[data-theme=oscura]{--lomo:#1c1f23;--lomoink:#ff8a5c}
+#latVelo{display:none}#lat{display:none;color:#f3f4f6}
+body:not(.en-login):not(.sin-menu) #lat{display:flex;flex-direction:column;min-height:0}
+#latC{display:flex;flex-direction:column;flex:1;min-height:0}
+#latC.entra{animation:latE .28s var(--ease)}#latC.sale{animation:latS .28s var(--ease)}
+@keyframes latE{from{transform:translateX(40px);opacity:0}}@keyframes latS{from{transform:translateX(-40px);opacity:0}}
+.lat-sc{flex:1;min-height:0;overflow:hidden auto;scrollbar-width:none;padding:8px 0 16px}.lat-sc::-webkit-scrollbar{display:none}
+#lat :is(button,a){-webkit-tap-highlight-color:transparent}
+#lat .lat-i{position:relative;display:flex;align-items:center;gap:12px;width:calc(100% - 16px);min-height:44px;margin:0 0 4px;padding:0 12px;border:0;border-radius:22px;background:#ffffff14;box-shadow:inset 0 1px 0 #ffffff26;color:#f3f4f6;font-size:16px;font-weight:600;text-decoration:none;text-align:left;white-space:nowrap;transition:background var(--dur-short),color var(--dur-short)}
+#lat .lat-i:hover{background:#ffffff2e}
+#lat .lat-i svg{width:20px;height:20px;flex:none}#lat .lat-i>span{flex:1;overflow:hidden;text-overflow:ellipsis}
+#lat .lat-i.on.pega{background:none;box-shadow:none;color:var(--lomoink)}#lat .lat-i.on svg{color:var(--ember)}
+#lat em{font:700 13px/24px var(--f);min-width:24px;padding:0 6px;border-radius:12px;background:var(--plate);color:var(--plateink);text-align:center}
+#lat .lat-t{margin:16px 12px 8px;font:600 14px/16px var(--f);color:#d1d5db;letter-spacing:0}
+/* Pestaña activa: se desliza y se une al lomo claro del borde */
+#latTab{position:absolute;top:0;left:12px;right:0;height:44px;border-radius:22px 0 0 22px;background:var(--lomo);opacity:0;transition:transform .36s cubic-bezier(.3,.9,.3,1),opacity .15s}
+#latTab::before,#latTab::after{content:"";position:absolute;right:8px;width:14px;height:14px}
+#latTab::before{top:-14px;background:radial-gradient(circle at 0 0,transparent 13.5px,var(--lomo) 14px)}
+#latTab::after{bottom:-14px;background:radial-gradient(circle at 0 100%,transparent 13.5px,var(--lomo) 14px)}
+#latC{position:relative}
+/* Submenú en árbol (fichas de Datos) */
+.lat-sub{margin:0 16px 8px 22px}
+#lat .lat-sub button{position:relative;display:block;width:100%;min-height:44px;padding:0 8px 0 26px;border:0;border-radius:12px;background:none;box-shadow:none;color:#e5e7eb;font-size:14px;font-weight:500;text-align:left}
+#lat .lat-sub button:hover{background:#ffffff1f}
+.lat-sub button::before{content:"";position:absolute;left:0;top:0;width:16px;height:22px;border:solid #ffffff66;border-width:0 0 1.5px 1.5px;border-radius:0 0 0 10px}
+.lat-sub button:not(:last-child)::after{content:"";position:absolute;left:0;top:10px;bottom:0;border-left:1.5px solid #ffffff66}
+/* Panel de alertas */
+.lat-ph{display:flex;align-items:center;gap:12px;padding:8px 16px 12px 0}.lat-ph b{display:block;font-size:20px;line-height:24px}.lat-ph span{font-size:14px;line-height:20px;color:#d1d5db}
+#lat .lat-r{flex:none;display:grid;place-items:center;width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:50%;background:#ffffff24;box-shadow:inset 0 1px 0 #ffffff33;color:#fff}.lat-r svg{width:20px;height:20px}
+#lat .lat-todo{width:calc(100% - 16px);min-height:44px;border:1px solid #ffffff4d;border-radius:22px;background:none;box-shadow:none;color:#fff;font-size:14px;font-weight:600}
+#lat .lat-al{display:flex;gap:10px;align-items:flex-start;width:calc(100% - 16px);height:auto;min-height:48px;margin:0 0 8px;padding:12px;border:0;border-radius:16px;background:#0b0f1780;box-shadow:inset 0 1px 0 #ffffff1f;color:#fff;font-size:14px;line-height:20px;font-weight:600;text-align:left;white-space:normal}
+#lat .lat-al:hover{background:#0b0f17b3}.lat-al span{flex:1;min-width:0;overflow-wrap:anywhere}
+.lat-al i{flex:none;width:10px;height:10px;margin-top:5px;border-radius:50%;background:#f0b429}.lat-al.bad i{background:#ff6b63}
+#lat .lat-al.ya{font-weight:400;color:#e5e7eb}.lat-al.ya i{background:none;box-shadow:inset 0 0 0 1.5px #ffffff80}.lat-va{color:#d1d5db}
+/* Pie: modo noche, nivel de vidrio y contraer */
+.lat-pie{padding:12px 0 0;border-top:1px solid #ffffff26}
+#lat .lat-i u{width:42px;height:24px;border-radius:12px;background:#ffffff4d;position:relative;flex:none}#lat .lat-i u::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform var(--dur-short)}
+#lat [aria-checked=true] u{background:var(--ember)}#lat [aria-checked=true] u::after{transform:translateX(18px)}
+.lat-v{display:flex;width:calc(100% - 16px);margin:0 0 4px;padding:2px;border-radius:22px;background:#0b0f1766}
+#lat .lat-v button{flex:1 1 auto;min-height:44px;padding:0 6px;border:0;border-radius:20px;background:none;box-shadow:none;color:#e5e7eb;font-size:14px;font-weight:600}
+#lat .lat-v button[aria-pressed=true]{background:#fff;color:#15171a}
+.lat-cab{display:none}
+/* Fondo del menú: foto del patio + luz de brasa + tinte según el nivel */
+@media(min-width:1100px){
+ body:not(.en-login):not(.sin-menu){padding-left:var(--lat);transition:padding-left .3s var(--ease)}
+ body.lat-min{--lat:88px}
+ .toast{left:calc(50% + var(--lat)/2)}
+ body:not(.en-login):not(.sin-menu) header{width:var(--lat);background:#0b0f17!important;border:0;box-shadow:none;overflow:hidden;transition:width .3s var(--ease)}
+ body:not(.en-login):not(.sin-menu) header::before{display:block!important;inset:-24px!important;z-index:-1;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;filter:blur(var(--difu));background:linear-gradient(rgb(11 15 23/var(--tinte)),rgb(11 15 23/var(--tinte))),radial-gradient(420px 380px at 0 0,#e8572a8c,transparent 70%),radial-gradient(380px 420px at 100% 100%,#3b82f666,transparent 70%),url(img/fondo-app-cel.webp) center/cover #0b0f17}
+ /* Lomo */
+ body:not(.en-login):not(.sin-menu) header::after{inset:0 0 0 auto;width:8px;height:auto;opacity:1;background:var(--lomo)}
+ body:not(.en-login):not(.sin-menu) header .wrap{padding:24px 0 16px 12px;gap:8px;max-width:none;width:auto;margin:0}
+ body:not(.en-login):not(.sin-menu) header .marca{padding:0 16px 8px 4px}
+ body:not(.sin-menu) nav.tabs{display:none}
+ #lat{flex:1;position:relative}#latTab{left:0;z-index:0}#latC{z-index:1}
+ /* La cuenta y "Contraer" comparten fila */
+ body:not(.lat-min) #lat .lat-con{margin-left:60px;width:calc(100% - 76px)}body:not(.lat-min):not(.en-login):not(.sin-menu) #btnCuenta{margin-top:-56px!important}
+ body:not(.en-login):not(.sin-menu) #btnCuenta{align-self:flex-start;margin:0 8px;position:relative;z-index:1}
+ header .wrap{position:relative}
+ body.lat-min header .marca>div,body.lat-min .lat-i>span,body.lat-min .lat-i u,body.lat-min .lat-v,body.lat-min .lat-sub{display:none}
+ body.lat-min:not(.sin-menu) header .marca{padding:0 16px 8px 4px}
+ body.lat-min #lat .lat-i{width:52px;padding:0;justify-content:center;border-radius:22px}
+ body.lat-min #lat em{position:absolute;top:2px;right:2px;min-width:18px;padding:0 4px;font-size:12px;line-height:18px}
+ body.lat-min #lat .lat-t{height:2px;margin:12px 14px;width:24px;background:#ffffff4d}body.lat-min .lat-t span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ body.lat-min .lat-con svg{transform:scaleX(-1)}
+}
+@media(min-width:861px) and (max-width:1099px){nav.tabs .mas{display:flex}}
+@media(max-width:1099px){
+ body:not(.en-login):not(.sin-menu) #lat{position:fixed;z-index:40;inset:0 auto 0 0;width:min(320px,86vw);padding:calc(16px + env(safe-area-inset-top)) 0 calc(16px + env(safe-area-inset-bottom)) 12px;border-radius:0 24px 24px 0;overflow:hidden;background:#0b0f17;visibility:hidden;transform:translateX(-102%);transition:transform .32s cubic-bezier(.3,.9,.3,1),visibility .32s;isolation:isolate;box-shadow:0 0 60px #000000a6}
+ body.lat-on:not(.en-login):not(.sin-menu) #lat{transform:none;visibility:visible}
+ #lat::before{content:"";position:absolute;inset:-24px;z-index:-1;filter:blur(var(--difu));background:linear-gradient(rgb(11 15 23/var(--tinte)),rgb(11 15 23/var(--tinte))),radial-gradient(420px 380px at 0 0,#e8572a8c,transparent 70%),radial-gradient(380px 420px at 100% 100%,#3b82f666,transparent 70%),url(img/fondo-app-cel.webp) center/cover}
+ #lat::after{content:"";position:absolute;inset:0 0 0 auto;width:8px;background:var(--lomo);z-index:-1}
+ #latC{z-index:1}
+ body.lat-on{overflow:hidden}body.lat-on #latVelo{display:block;position:fixed;inset:0;z-index:39;height:100dvh;background:#0b0c0e99;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+ .lat-cab{display:flex;align-items:center;gap:12px;padding:0 16px 8px 4px}.lat-cab b{flex:1;font-size:20px;line-height:24px;overflow-wrap:anywhere}
+ #lat .lat-con{display:none}
+}
+@media (prefers-reduced-transparency:reduce){:root{--tinte:.95!important}}
+@media (prefers-reduced-motion:reduce){#lat,#latC,#latTab,header,body{animation:none!important;transition:none!important}}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>

@@ -987,6 +987,7 @@ const ICO={mina:'<path d="M2 20l7-11 4 6 3-4 6 9zM2 20h20M14 4l3 3M17 4l-3 3"/>'
   acopios:'<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>',bascula:'<path d="M12 3v3M5 9h14M6 9l-3 7a3 3 0 0 0 6 0zM18 9l-3 7a3 3 0 0 0 6 0zM12 6v15M8 21h8"/>',
   laboratorio:'<path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7 15h10"/>',patio:'<path d="M2 20l6-9 4 5 3-4 7 8zM2 20h20"/>',
   pagos:'<path d="M3 6h18v12H3zM3 10h18M7 15h4"/>',hornos:'<path d="M12 3c1.5 3 5 5 5 9.5a5 5 0 0 1-10 0c0-2 1-3.5 2.2-4.5.1 2 1 3 2 3.2C11 8 10.5 5.5 12 3zM4 21h16"/>',maestros:'<path d="M4 4h10l6 6v10H4zM14 4v6h6M8 14h8M8 17h5"/>',usuarios:'<path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a5 5 0 0 0-5-5"/>',
+  menu:'<path d="M4 7h16M4 12h16M4 17h10"/>',cerrar:'<path d="M6 6l12 12M18 6 6 18"/>',campana:'<path d="M6 17v-6a6 6 0 0 1 12 0v6l2 1H4zM10 21h4"/>',luna:'<path d="M20 14A8 8 0 1 1 10 4a7 7 0 0 0 10 10z"/>',panel:'<path d="M4 5h16v14H4zM10 5v14M17 10l-2 2 2 2"/>',
   mas:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
   amp:'<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',back:'<path d="m15 5-7 7 7 7"/>',warn:'<path d="M12 3 2 20h20zM12 10v4M12 17v.5"/>',x:'<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>',
   chk:'<path d="m5 12 4 4 10-10"/>',wa:'<path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/>'};
@@ -994,16 +995,73 @@ const NOMBRES={mina:'Mis viajes',inicio:'Gerente',empresa:'Empresa',acopios:'Aco
 const svg=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICO[k]+'</svg>';
 function pintarMenu(k,p){
   if(p.length<=1){$('#tabs').innerHTML='';document.body.classList.add('sin-menu');return}document.body.classList.remove('sin-menu');
-  const muchos=p.length>5;
+  const muchos=p.length>4;
   $('#tabs').innerHTML=p.map((h,i)=>`<a href="#${h}" title="${NOMBRES[h]}" class="${h===k?'on':''} ${muchos&&i>=4?'extra':''}" ${h===k?'aria-current="page"':''}>${svg(h)}<span>${NOMBRES[h]}</span></a>`).join('')
-    +(muchos?`<button class="mas ${p.indexOf(k)>=4?'on':''}" id="btnMas">${svg('mas')}<span>Más</span></button>`:'');
+    +`<button class="mas ${p.indexOf(k)>=4?'on':''}" id="btnMas" aria-haspopup="true" aria-expanded="${LAT.abierto}">${svg('menu')}<span>Menú</span></button>`;
 }
-function hojaMas(){const k=vistaActual(),p=permitidas().slice(4);
-  modal(`<div class="row" style="justify-content:space-between"><h2 style="margin:0">Más secciones</h2><button data-close>Cerrar</button></div><div class="hoja">${p.map(h=>`<a href="#${h}" data-close class="${h===k?'on':''}">${svg(h)}${NOMBRES[h]}</a>`).join('')}</div>`)}
+/* ============ Menú lateral de vidrio (v4.1): fijo y contraíble en PC; se abre desde "Menú" en el celular ============ */
+const SECC=[['Control',['mina','inicio','empresa','acopios','pagos']],['Operación',['bascula','laboratorio','patio','hornos']],['Configuración',['maestros','usuarios']]];
+const VIDRIOS=[['firme','Firme'],['medio','Medio'],['transparente','Transparente']];
+const LAT={abierto:false,panel:false,html:''};
+const enPC=()=>matchMedia('(min-width:1100px)').matches;
+// Preferencias de este equipo: nivel de vidrio, menú contraído y modo noche (usa la plantilla Oscura sin cambiar la de la empresa)
+const vidrio=()=>{const v=LS('menu_vidrio');return VIDRIOS.some(x=>x[0]===v)?v:'transparente'};
+const temaEmpresa=()=>{const t=((AC&&AC.empresas)||{}).tema;return['grafito','oscura','gris','clara'].includes(t)?t:'grafito'};
+// Las alertas son las mismas de la pantalla Gerente (últimos 7 días) y solo para quien ya puede verla
+const veAlertas=()=>!!AC&&permitidas().includes('inicio');
+const alertasMenu=()=>{if(!veAlertas())return[];const d=addDays(hoy(),-6);return alertas(DB.viajes.filter(v=>v.fecha>=d)).sort((a,b)=>(a[0]==='bad'?0:1)-(b[0]==='bad'?0:1))};
+const kLeidas=()=>'alertas_leidas_'+YO.id+'_'+(AC?AC.id:'');
+const leidas=()=>{const l=LS(kLeidas());return Array.isArray(l)?l:[]};
+function pintarLateral(){
+  const c=$('#latC');if(!c)return;
+  document.documentElement.dataset.vidrio=vidrio();document.body.classList.toggle('lat-min',!!LS('menu_min'));
+  const k=YO&&vistaActual(),p=YO?permitidas():[];
+  if(p.length<=1){LAT.html=c.innerHTML='';cerrarLateral();return}
+  const al=alertasMenu(),ya=leidas(),nuevas=al.filter(a=>!ya.includes(a[1])).length,cnt99=nuevas>99?'99+':nuevas,emp=$('#empNombre').textContent;
+  const subs=k==='maestros'?[...document.querySelectorAll('#view .fichas [data-fx]')].map(x=>[x.dataset.fx,x.lastElementChild.textContent]):[];
+  let h;
+  if(LAT.panel&&veAlertas())h=`<div class="lat-ph"><button class="lat-r" data-lat="volver" aria-label="Volver al menú">${svg('back')}</button><div><b>Alertas</b><span>${nuevas?nuevas+' sin leer':'Todo leído'} · últimos 7 días</span></div></div>
+    ${nuevas?'<button class="lat-todo" data-lat="leer">Marcar todas como leídas</button>':''}
+    <div class="lat-sc" tabindex="0" role="region" aria-label="Lista de alertas">${al.map(([t,tx,id])=>`<button class="lat-al ${t} ${ya.includes(tx)?'ya':''}" data-latal="${esc(tx)}" ${id?`data-viaje="${esc(id)}"`:''}><i></i><span>${esc(tx)}</span></button>`).join('')||'<p class="lat-va">Sin alertas.</p>'}</div>`;
+  else h=`<div class="lat-sc">
+    ${veAlertas()?`<button class="lat-i" data-lat="alertas" title="Alertas">${svg('campana')}<span>Alertas</span>${nuevas?`<em aria-label="${nuevas} sin leer">${cnt99}</em>`:''}</button>`:''}
+    ${SECC.map(([t,l])=>{const x=l.filter(z=>p.includes(z));return x.length?`<h2 class="lat-t"><span>${t}</span></h2>`+x.map(z=>`<a class="lat-i ${z===k?'on':''}" href="#${z}" title="${NOMBRES[z]}" ${z===k?'aria-current="page"':''}>${svg(z)}<span>${NOMBRES[z]}</span></a>${z==='maestros'&&subs.length?`<div class="lat-sub">${subs.map(([f,n])=>`<button data-fx="${f}">${esc(n)}</button>`).join('')}</div>`:''}`).join(''):''}).join('')}</div>`;
+  h=`<div class="lat-cab"><b>${esc(emp)}</b><button class="lat-r" data-lat="cerrar" aria-label="Cerrar el menú">${svg('cerrar')}</button></div>${h}<div class="lat-pie">
+    ${temaEmpresa()!=='oscura'?`<button class="lat-i" data-lat="noche" role="switch" aria-checked="${!!LS('modo_noche')}" title="Modo noche">${svg('luna')}<span>Modo noche</span><u></u></button>`:''}
+    <div class="lat-v" role="group" aria-label="Nivel de vidrio del menú">${VIDRIOS.map(([v,n])=>`<button data-vidrio="${v}" aria-pressed="${v===vidrio()}">${n}</button>`).join('')}</div>
+    <button class="lat-i lat-con" data-lat="contraer" aria-expanded="${!LS('menu_min')}" title="Contraer o expandir (Ctrl+B)">${svg('panel')}<span>Contraer menú</span></button></div>`;
+  if(h!==LAT.html){const sc=c.querySelector('.lat-sc'),y=sc?sc.scrollTop:0,mismo=LAT.pintado===LAT.panel,f=c.contains(document.activeElement)?document.activeElement:null,
+      q=f&&['lat','vidrio','latal','fx'].map(a=>f.dataset[a]!==undefined&&`[data-${a}="${CSS.escape(f.dataset[a])}"]`).find(Boolean)||(f&&f.getAttribute('href')&&`[href="${f.getAttribute('href')}"]`);
+    LAT.html=h;c.innerHTML=h;c.className=mismo?'':LAT.panel?'entra':'sale';LAT.pintado=LAT.panel;
+    if(mismo&&sc)c.querySelector('.lat-sc').scrollTop=y;if(q){const n=c.querySelector(q);if(n)n.focus({preventScroll:true})}}
+  // Al cambiar de sección, la opción activa queda a la vista aunque la lista sea larga
+  const on=c.querySelector('.lat-i.on'),sc=c.querySelector('.lat-sc');
+  if(on&&sc.clientHeight&&LAT.k!==k+LAT.abierto+LAT.panel){LAT.k=k+LAT.abierto+LAT.panel;const fin=on.nextElementSibling&&on.nextElementSibling.classList.contains('lat-sub')?on.nextElementSibling:on,a=sc.getBoundingClientRect(),o=on.getBoundingClientRect(),z=fin.getBoundingClientRect();
+    if(o.top<a.top+8)sc.scrollTop-=a.top+8-o.top;else if(z.bottom>a.bottom-16)sc.scrollTop+=Math.min(z.bottom-a.bottom+16,o.top-a.top-44)}
+  moverTab();
+}
+function moverTab(){const t=$('#latTab'),on=$('#latC .lat-i.on');if(!t)return;if(!on||!on.offsetHeight){t.style.opacity=0;return}
+  const a=on.getBoundingClientRect(),b=$('#lat').getBoundingClientRect(),s=on.closest('.lat-sc').getBoundingClientRect(),y=a.top-b.top;
+  const fuera=a.top<s.top-4||a.bottom>s.bottom+4;t.style.opacity=fuera?0:1;on.classList.toggle('pega',!fuera);t.style.transform=`translateY(${y}px)`}
+function abrirLateral(){LAT.abierto=true;document.body.classList.add('lat-on');$('#view').inert=true;const b=$('#btnMas');if(b)b.setAttribute('aria-expanded','true');pintarLateral();const c=$('#latC [data-lat=cerrar]');if(c)c.focus({preventScroll:true})}
+function cerrarLateral(){if(!LAT.abierto)return;LAT.abierto=LAT.panel=false;document.body.classList.remove('lat-on');$('#view').inert=false;pintarLateral();const b=$('#btnMas');if(b){b.setAttribute('aria-expanded','false');b.focus({preventScroll:true})}}
+function accionLateral(a){
+  if(a==='cerrar')return cerrarLateral();
+  if(a==='alertas'){if(enPC()&&LS('menu_min'))LS('menu_min',false);LAT.panel=true;pintarLateral();const v=$('#latC [data-lat=volver]');if(v)v.focus({preventScroll:true});return}
+  if(a==='volver'){LAT.panel=false;pintarLateral();const v=$('#latC [data-lat=alertas]');if(v)v.focus({preventScroll:true});return}
+  if(a==='leer'){LS(kLeidas(),alertasMenu().map(x=>x[1]));pintarLateral();return}
+  if(a==='noche'){LS('modo_noche',!LS('modo_noche'));aplicarMarca();pintarLateral();return}
+  if(a==='contraer'){LS('menu_min',!LS('menu_min'));LAT.panel=false;pintarLateral()}
+}
+function leerAlerta(tx,id){const hay=alertasMenu().map(x=>x[1]);LS(kLeidas(),[...new Set([...leidas(),tx])].filter(x=>hay.includes(x)));pintarLateral();if(id)fichaViaje(id)}
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='b'&&YO&&enPC()&&permitidas().length>1){e.preventDefault();accionLateral('contraer')}
+  if(e.key==='Escape'&&!$('#modal').classList.contains('on')){if(LAT.panel)accionLateral('volver');else cerrarLateral()}});
+document.addEventListener('scroll',e=>{if(e.target.classList&&e.target.classList.contains('lat-sc')){const t=$('#latTab');t.style.transition='none';moverTab();requestAnimationFrame(()=>{t.style.transition=''})}},true);
+window.addEventListener('resize',()=>{if(enPC())cerrarLateral();moverTab()});
 const LS=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k)||'null');localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
 function aplicarMarca(){
   const e=(AC&&AC.empresas)||(YO?null:LS('ultima_marca'))||{},tema=['grafito','oscura','gris','clara'].includes(e.tema)?e.tema:'grafito';
-  document.documentElement.dataset.theme=tema;
+  document.documentElement.dataset.theme=YO&&AC&&LS('modo_noche')?'oscura':tema;
   const tc=document.querySelector('meta[name=theme-color]');if(tc)tc.content=getComputedStyle(document.documentElement).getPropertyValue('--top').trim()||'#16181b';
   const ini=(e.nombre||'Acopio Carbón').split(/\s+/).filter(w=>w.length>2).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'AC';
   const lb=$('#logoBox');lb.innerHTML=e.logo?'<img alt="">':esc(ini);if(e.logo)lb.firstChild.src=e.logo;
@@ -1016,8 +1074,8 @@ function render(){
   const k=vistaActual(),p=permitidas();
   document.body.classList.toggle('vista-gerente',k==='inicio');
   pintarMenu(k,p);aplicarMarca();pintarCabecera();$('#logoBox').classList.toggle('prov',YO.rol==='minero');
-  if(!k){$('#view').innerHTML='<div class="card"><h3>Sin acceso</h3><p>Tu usuario está inactivo, no tiene rol o tu acopio o empresa están suspendidos. Comunícate con el administrador.</p></div>';return}
-  vistas[k]();
+  if(!k){pintarLateral();$('#view').innerHTML='<div class="card"><h3>Sin acceso</h3><p>Tu usuario está inactivo, no tiene rol o tu acopio o empresa están suspendidos. Comunícate con el administrador.</p></div>';return}
+  vistas[k]();pintarLateral();
 }
 function pintarCabecera(){
   const sub=$('header .sub');if(!sub)return;
@@ -1026,7 +1084,7 @@ function pintarCabecera(){
   }else sub.textContent=AC?AC.nombre+', '+AC.codigo:'Recepción de carbón metalúrgico';
 }
 /* ============ Acceso (v3.1): identidad a la izquierda, formulario a la derecha, soporte, estado y recuperación ============ */
-const VERSION='v4.0';
+const VERSION='v4.1';
 // Canal de soporte de la plataforma: se muestra solo si está lleno (WhatsApp con indicativo, sin espacios: '573001234567')
 const SOPORTE={whatsapp:'573506360029',correo:''};
 // Ventas: WhatsApp comercial para "Solicitar una demostración" (con indicativo, sin espacios). Vacío = no se muestra el botón.
@@ -1052,7 +1110,7 @@ function orbitaHtml(){const n=ETAPAS_ORB.length;
    </div></div><div class="orb-nucleo"><span class="orb-brasa"></span>${svg('bascula')}<b>Tu acopio</b></div></div>
    <svg class="orb-sello" viewBox="0 0 120 120"><defs><path id="orbTxt" d="M60,60 m-46,0 a46,46 0 1,1 92,0 a46,46 0 1,1 -92,0"/></defs><text><textPath href="#orbTxt">TRAZABILIDAD · CALIDAD · PAGO JUSTO · </textPath></text></svg></div>`}
 function vLogin(){
-  $('#tabs').innerHTML='';aplicarMarca();const bc=$('#btnCuenta');if(bc)bc.remove();document.body.classList.add('en-login');
+  $('#tabs').innerHTML='';pintarLateral();aplicarMarca();const bc=$('#btnCuenta');if(bc)bc.remove();document.body.classList.add('en-login');
   const nom=$('#empNombre').textContent,logo=$('#logoBox').innerHTML,sop=soporteHtml();
   $('#view').innerHTML=`<div class="acceso">
    <section class="acc-id" aria-label="Acopio de carbón">
@@ -1347,8 +1405,9 @@ async function crearAcopio(x){
 }
 
 /* ============ Eventos ============ */
-window.addEventListener('hashchange',()=>{window.scrollTo(0,0);render()});
+window.addEventListener('hashchange',()=>{cerrarLateral();window.scrollTo(0,0);render()});
 document.addEventListener('click',async e=>{
+  if(e.target.id==='latVelo'||e.target.closest('#latC a.on')){cerrarLateral();return}
   const b=e.target.closest('button,[data-v],[data-pp],[data-amp],[data-fx]');if(!b)return;const d=b.dataset;
   if(d.back!==undefined&&PREV){const p=PREV;PREV=null;modal(p.html,p.full);return}
   if(b.id==='salir'){await sb.auth.signOut();location.reload();return}
@@ -1362,11 +1421,14 @@ document.addEventListener('click',async e=>{
   if(d.reintentar!==undefined){clearTimeout(reintentoT);iniciarSesion();return}
   if(b.id==='btnCuenta'){if(YO)vCuenta();return}
   if(d.entrar){location.hash='#inicio';await entrarAcopio(d.entrar);return}
-  if(b.id==='btnMas'){hojaMas();return}
+  if(b.id==='btnMas'){abrirLateral();return}
+  if(d.lat){accionLateral(d.lat);return}
+  if(d.vidrio){LS('menu_vidrio',d.vidrio);pintarLateral();return}
+  if(d.latal!==undefined){leerAlerta(d.latal,d.viaje);return}
   if(b.id==='guardarMarca'){guardarMarca();return}
   if(b.id==='quitarLogo'){marcaTmp.logo=null;pintarLogoPrev();return}
   if(d.mz){mezcla=d.mz;vInicio();return}
-  if(d.fx){e.preventDefault();const x=document.getElementById(d.fx);if(x){if(x.tagName==='DETAILS')x.open=true;x.scrollIntoView({behavior:MOV?'smooth':'auto',block:'start'})}return}
+  if(d.fx){e.preventDefault();cerrarLateral();const x=document.getElementById(d.fx);if(x){if(x.tagName==='DETAILS')x.open=true;x.scrollIntoView({behavior:MOV?'smooth':'auto',block:'start'})}return}
   if(d.lf){if(LV){LV.f=d.lf;pintarLista()}return}
   if(d.amp){ampliar(d.amp);return}
   if(d.ampg){const g=GRUPOS.find(x=>x.k===d.ampg);if(g)listaViajes(g.n,g.vs,g.sub);return}

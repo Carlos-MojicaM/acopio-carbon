@@ -52,7 +52,7 @@ if(modo==='func'){const q='rol=admin';const p=await page(390,q);const ok=[];
  await go(p,q,'pagos');await p.click('[data-cerrar]');await p.waitForTimeout(150);await p.click('[data-cerrarok]');await p.waitForTimeout(600);ok.push('liquidación '+await p.textContent('#mbox h2'));await p.keyboard.press('Escape');
  await p.click('[data-pagar]');await p.waitForTimeout(400);ok.push('pagada '+await p.textContent('.toast'));
  // Más
- await go(p,q,'inicio');const mas=await p.$('#btnMas');if(mas){await mas.click();await p.waitForTimeout(150);ok.push('más: '+await p.$$eval('.hoja a',x=>x.map(a=>a.textContent).join(',')))}
+ await go(p,q,'inicio');const mas=await p.$('#btnMas');if(mas){await mas.click();await p.waitForTimeout(150);ok.push('más: '+await p.$$eval('#lat a',x=>x.map(a=>a.textContent).join(',')));await p.keyboard.press('Escape');await p.waitForTimeout(400)}
  await p.keyboard.press('Escape');await p.click('#btnCuenta');await p.waitForTimeout(150);ok.push('cuenta '+await p.textContent('#mbox h2'));
  // permisos por rol
  for(const r of ['gerente','bascula','laboratorio','patio','contabilidad','gerente_empresa','admin_empresa','superadmin']){const pp=await page(390,'rol='+r);await go(pp,'rol='+r,'');ok.push(r+': '+await pp.$$eval('#tabs a,#tabs button',x=>x.map(a=>a.textContent.trim()).join(',')));await pp.close()}

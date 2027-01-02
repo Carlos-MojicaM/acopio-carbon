@@ -52,3 +52,6 @@ Los scripts esperan la App en `/home/claude/acopio-carbon` y escriben capturas e
 ## Acceso para dueños de mina e ingenieros (rol "minero", v2.11)
 - `minero.mjs`: el administrador crea un dueño (proveedor) y un ingeniero (una mina), "Enviar acceso" por WhatsApp (enlace y correo, sin contraseña); el dueño y el ingeniero ven solo "Mis viajes": viajes, rechazos y castigos con motivo, liquidaciones y valor por viaje, igual a la cuenta a mano, sin entrar a otras pantallas. El simulador acepta `rol=minero&prov=P2&mina=M9`.
 - `sql/minero_v2_11.sql`: con `supabase/v2_11_acceso_minero.sql` en la base local: el minero no lee ninguna tabla directo (todo en 0), sus funciones devuelven solo su proveedor o su mina, la liquidación cuadra al peso y no puede registrar viajes ni marcar pagos.
+
+## Menú lateral de vidrio (v4.1)
+- `menu.mjs`: pestaña activa alineada en cada sección, alertas y leídas, árbol de Datos, modo noche y contraído (se recuerdan al recargar), celular (abrir, navegar, cerrar, 44 px, sin desborde) y que los 9 roles vean solo sus secciones, a 1280 y 390 px.

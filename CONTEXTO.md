@@ -109,3 +109,10 @@ v3.4 · Acceso "vendedor" (20-12-2026; Carlos: la pantalla de ingreso de todos l
 - Luz ambiental: brillo brasa arriba a la izquierda y azul abajo a la derecha; sombras de tarjetas con luz cálida. Gerente e ingreso siguen en blanco (luz muy suave).
 - Todo el bloque está en <style id="v4"> al final de index.html.
 - Tarjetas de la capa 3 con transparencia (blanco al 56-44 %, desenfoque 18 px; texto gris más oscuro dentro de ellas).
+
+## v4.1 (02-01-2027) — Menú lateral de vidrio (rama `menu-vidrio`; pedido por Carlos)
+- Un solo menú (`#lat`, función `pintarLateral` en app.js, estilos en `<style id="menu-vidrio">`): en PC (≥1100 px) fijo y contraíble (Ctrl+B); en celular se abre con el botón **Menú** de la barra inferior (reemplaza a "Más"). La barra inferior `#tabs` se conserva con 4 accesos.
+- Secciones Control, Operación y Configuración; solo salen las pantallas de `permitidas()`. En Datos, submenú en árbol con las fichas que ese rol puede ver.
+- Alertas dentro del menú: usa `alertas()` con los últimos 7 días; solo para roles con la pantalla Gerente. "Leída" se guarda en el equipo (`alertas_leidas_<usuario>_<acopio>`).
+- Nivel de vidrio Firme / Medio / Transparente (inicial: Transparente), modo noche (usa la plantilla Oscura solo en ese equipo, no cambia la de la empresa) y menú contraído: localStorage `menu_vidrio`, `modo_noche`, `menu_min`.
+- El proveedor (una sola pantalla) sigue sin menú. Sin cambios en la base de datos ni en permisos.
